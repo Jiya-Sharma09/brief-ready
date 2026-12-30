@@ -1,0 +1,295 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --br-bg: #f6ede1;
+  --br-bg-elevated: #fcf7f0;
+  --br-surface: #fffbf6;
+  --br-surface-soft: #f3e6d6;
+  --br-surface-hover: #efe0cc;
+  --br-sidebar: #fcf5ec;
+  --br-sidebar-dark: #4e2610;
+  --br-border: #e7d5bf;
+  --br-border-strong: #d4b898;
+
+  --br-text: #2a180f;
+  --br-text-secondary: #684936;
+  --br-text-muted: #997965;
+
+  --br-primary: #934a1a;
+  --br-primary-hover: #7a3b12;
+  --br-primary-soft: #f2dfc8;
+  --br-accent: #c87b3e;
+  --br-accent-light: #e7c6a1;
+
+  --br-confirmed-bg: #eaf3e6;
+  --br-confirmed-border: #bfd9b6;
+  --br-confirmed-badge: #508341;
+  --br-confirmed-text: #2f5425;
+  --br-confirmed-mark: rgba(110, 166, 92, 0.28);
+
+  --br-unclear-bg: #fdf1e2;
+  --br-unclear-border: #edd0ab;
+  --br-unclear-badge: #cf7d24;
+  --br-unclear-text: #7b460c;
+  --br-unclear-mark: rgba(218, 143, 52, 0.28);
+
+  --br-missing-bg: #fbe8e3;
+  --br-missing-border: #ecbfb4;
+  --br-missing-badge: #c64f3b;
+  --br-missing-text: #7d281b;
+  --br-missing-mark: rgba(206, 89, 69, 0.24);
+
+  --br-shadow-sm: 0 2px 8px rgba(78, 38, 16, 0.05);
+  --br-shadow-md: 0 10px 30px rgba(78, 38, 16, 0.08);
+  --br-shadow-lg: 0 20px 50px rgba(78, 38, 16, 0.14);
+}
+
+.dark {
+  --br-bg: #1c120d;
+  --br-bg-elevated: #241711;
+  --br-surface: #2b1c14;
+  --br-surface-soft: #352319;
+  --br-surface-hover: #3f2a1f;
+  --br-sidebar: #160d09;
+  --br-sidebar-dark: #160d09;
+  --br-border: #4a3326;
+  --br-border-strong: #614331;
+
+  --br-text: #f7ece0;
+  --br-text-secondary: #d5bba4;
+  --br-text-muted: #9f816a;
+
+  --br-primary: #c97535;
+  --br-primary-hover: #d88546;
+  --br-primary-soft: #432818;
+  --br-accent: #e09657;
+  --br-accent-light: #5c3923;
+
+  --br-confirmed-bg: #1c2c1a;
+  --br-confirmed-border: #385734;
+  --br-confirmed-badge: #68a556;
+  --br-confirmed-text: #c2e5b8;
+  --br-confirmed-mark: rgba(104, 165, 86, 0.32);
+
+  --br-unclear-bg: #322414;
+  --br-unclear-border: #66451e;
+  --br-unclear-badge: #e09438;
+  --br-unclear-text: #f5d3a4;
+  --br-unclear-mark: rgba(224, 148, 56, 0.32);
+
+  --br-missing-bg: #351d1a;
+  --br-missing-border: #6c3831;
+  --br-missing-badge: #e06a56;
+  --br-missing-text: #f5c3ba;
+  --br-missing-mark: rgba(224, 106, 86, 0.32);
+
+  --br-shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.25);
+  --br-shadow-md: 0 10px 30px rgba(0, 0, 0, 0.35);
+  --br-shadow-lg: 0 20px 50px rgba(0, 0, 0, 0.5);
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    min-height: 100%;
+    height: 100%;
+  }
+
+  body {
+    background-color: var(--br-bg);
+    color: var(--br-text);
+    font-family: 'DM Sans', system-ui, -apple-system, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  .font-display {
+    font-family: 'Plus Jakarta Sans', 'DM Sans', system-ui, sans-serif;
+  }
+
+  .font-mono-code {
+    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  }
+}
+
+.br-card {
+  background: var(--br-surface);
+  border: 1px solid var(--br-border);
+  box-shadow: var(--br-shadow-sm);
+}
+
+.br-card-elevated {
+  background: var(--br-surface);
+  border: 1px solid var(--br-border);
+  box-shadow: var(--br-shadow-md);
+}
+
+.br-btn-primary {
+  background: linear-gradient(135deg, #ab5820 0%, #863f13 100%);
+  color: #fffaf4;
+  box-shadow: 0 6px 16px rgba(134, 63, 19, 0.24);
+  transition: transform 160ms ease, box-shadow 160ms ease, filter 160ms ease;
+}
+
+.br-btn-primary:hover:not(:disabled) {
+  filter: brightness(1.06);
+  transform: translateY(-1px);
+  box-shadow: 0 10px 22px rgba(134, 63, 19, 0.3);
+}
+
+.br-btn-primary:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+.dark .br-btn-primary {
+  background: linear-gradient(135deg, #d6813e 0%, #a8541c 100%);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4);
+}
+
+.br-btn-secondary {
+  background: var(--br-surface-soft);
+  color: var(--br-text);
+  border: 1px solid var(--br-border);
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+
+.br-btn-secondary:hover:not(:disabled) {
+  background: var(--br-surface-hover);
+  border-color: var(--br-border-strong);
+}
+
+.br-input {
+  background: var(--br-bg-elevated);
+  border: 1px solid var(--br-border);
+  color: var(--br-text);
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.br-input::placeholder {
+  color: var(--br-text-muted);
+}
+
+.br-input:focus {
+  outline: none;
+  border-color: var(--br-accent);
+  box-shadow: 0 0 0 3px rgba(200, 123, 62, 0.18);
+}
+
+/* Custom subtle scrollbars */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--br-border-strong);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--br-text-muted);
+}
+
+/* Animations */
+@keyframes floatSlow {
+  0%,
+  100% {
+    transform: translateY(0px) rotate(0deg);
+  }
+  50% {
+    transform: translateY(-10px) rotate(2deg);
+  }
+}
+
+@keyframes fadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes splashProgress {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes pulseRing {
+  0% {
+    transform: scale(0.92);
+    opacity: 0.65;
+  }
+  70% {
+    transform: scale(1.22);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.22);
+    opacity: 0;
+  }
+}
+
+@keyframes spotlight {
+  0% {
+    box-shadow: 0 0 0 0 rgba(200, 123, 62, 0.6);
+  }
+  70% {
+    box-shadow: 0 0 0 8px rgba(200, 123, 62, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(200, 123, 62, 0);
+  }
+}
+
+@keyframes toastIn {
+  from {
+    opacity: 0;
+    transform: translateY(16px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-float-slow {
+  animation: floatSlow 5.5s ease-in-out infinite;
+}
+
+.animate-fade-up {
+  animation: fadeUp 460ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-splash-progress {
+  transform-origin: left;
+  animation: splashProgress 2.1s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
+.animate-pulse-ring {
+  animation: pulseRing 2s ease-out infinite;
+}
+
+.animate-spotlight {
+  animation: spotlight 1.2s ease-out 2;
+}
+
+.animate-toast-in {
+  animation: toastIn 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
