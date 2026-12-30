@@ -1,5 +1,5 @@
-const pool = require('../../config/db');
-const bcrypt = require('bcrypt');
+const pool = require('../config/db');
+const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 
 async function register(req, res) {
