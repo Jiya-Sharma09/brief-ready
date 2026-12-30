@@ -3,7 +3,7 @@ const cors = require('cors');
 
 // Import Middleware & Routes
 const { generalLimiter } = require('./middleware/ratelimiters');
-const authRoutes = require('./routes/auth-routes'); 
+const authRoutes = require('./routes/auth-routes/auth-routes'); 
 
 // Initialize Express
 const app = express();
