@@ -165,7 +165,7 @@ export function Sidebar({
 
         {/* User footer */}
         <div className="flex items-center gap-2.5 px-2 py-1.5 rounded-2xl bg-[var(--br-surface)] border border-[var(--br-border)]">
-          <div className="w-8 h-8 rounded-full flex items-center justify-center bg-[var(--br-primary)] text-[#fffaf4] text-xs font-bold shrink-0">
+          <div className="w-8 h-8 rounded-full flex items-center justify-center bg-[var(--br-primary)] text-[#fffaf4] dark:text-[#211913] text-xs font-bold shrink-0">
             {(user?.name || 'U').charAt(0).toUpperCase()}
           </div>
           <div className="flex-1 min-w-0">

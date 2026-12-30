@@ -76,19 +76,19 @@ export function DashboardHome({
           {/* Decorative organic wave */}
           <svg
             viewBox="0 0 600 220"
-            className="pointer-events-none absolute -bottom-2 right-0 w-3/4 h-full opacity-55"
+            className="pointer-events-none absolute -bottom-2 right-0 w-3/4 h-full opacity-55 dark:opacity-35"
             preserveAspectRatio="none"
             aria-hidden="true"
           >
             <path
               d="M120,220 C240,120 350,200 450,90 C520,15 565,55 600,30 L600,220 Z"
-              fill="#c5793d"
-              fillOpacity="0.22"
+              fill="currentColor"
+              className="text-[#c5793d]/25 dark:text-[#d4b692]/25"
             />
             <path
               d="M240,220 C350,150 430,210 530,130 C560,105 585,110 600,98 L600,220 Z"
-              fill="#934a1a"
-              fillOpacity="0.18"
+              fill="currentColor"
+              className="text-[#934a1a]/20 dark:text-[#a88a68]/25"
             />
           </svg>
 

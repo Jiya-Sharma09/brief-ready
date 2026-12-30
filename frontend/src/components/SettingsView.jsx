@@ -51,7 +51,7 @@ export function SettingsView({
       {/* Account Card */}
       <div className="rounded-[24px] p-5 sm:p-6 br-card flex items-center justify-between gap-4">
         <div className="flex items-center gap-4">
-          <div className="w-12 h-12 rounded-2xl flex items-center justify-center bg-[var(--br-primary)] text-[#fffaf4] text-lg font-bold">
+          <div className="w-12 h-12 rounded-2xl flex items-center justify-center bg-[var(--br-primary)] text-[#fffaf4] dark:text-[#211913] text-lg font-bold">
             {(user?.name || 'U').charAt(0).toUpperCase()}
           </div>
           <div>

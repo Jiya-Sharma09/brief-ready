@@ -233,7 +233,7 @@ export function AuthScreen({ onAuthenticated, onToast, settings }) {
                   }}
                   className={`px-5 py-1.5 rounded-full text-xs font-semibold transition cursor-pointer ${
                     tab === 'login'
-                      ? 'bg-[var(--br-primary)] text-[#fffaf4] shadow-sm'
+                      ? 'bg-[var(--br-primary)] text-[#fffaf4] dark:text-[#211913] shadow-sm'
                       : 'text-[var(--br-text-secondary)] hover:text-[var(--br-text)]'
                   }`}
                 >
@@ -247,7 +247,7 @@ export function AuthScreen({ onAuthenticated, onToast, settings }) {
                   }}
                   className={`px-5 py-1.5 rounded-full text-xs font-semibold transition cursor-pointer ${
                     tab === 'signup'
-                      ? 'bg-[var(--br-primary)] text-[#fffaf4] shadow-sm'
+                      ? 'bg-[var(--br-primary)] text-[#fffaf4] dark:text-[#211913] shadow-sm'
                       : 'text-[var(--br-text-secondary)] hover:text-[var(--br-text)]'
                   }`}
                 >

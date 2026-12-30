@@ -83,7 +83,7 @@ export function TopBar({
           </button>
 
           <div
-            className="w-9 h-9 rounded-full flex items-center justify-center bg-[var(--br-primary)] text-[#fffaf4] text-sm font-bold shadow-sm select-none"
+            className="w-9 h-9 rounded-full flex items-center justify-center bg-[var(--br-primary)] text-[#fffaf4] dark:text-[#211913] text-sm font-bold shadow-sm select-none"
             title={user?.name || 'User'}
           >
             {(user?.name || 'P').charAt(0).toUpperCase()}
