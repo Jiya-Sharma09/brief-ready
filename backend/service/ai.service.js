@@ -1,4 +1,4 @@
-const { ai, model } = require('../../config/ai');
+const { ai, model } = require('../config/ai');
 
 const generateResponse = async (prompt) => {
     const response = await ai.interactions.create({

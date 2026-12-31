@@ -1,5 +1,5 @@
-const { analyzeRequest } = require('../services/ai/analysis.service');
-const { validateAnalysis } = require('../services/ai/validation.service');
+const { analyzeRequest } = require('../service/ai/analysis.service');
+const { validateAnalysis } = require('../service/ai/validation.service');
 
 const analyzeProject = async (req, res) => {
     try {
