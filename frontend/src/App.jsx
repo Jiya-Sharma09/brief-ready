@@ -13,6 +13,7 @@ import { ToastContainer } from './components/Toast';
 import {
   api,
   GUEST_MAX_ANALYSES,
+  isUuid,
   loadSettings,
   loadStoredBriefs,
   loadStoredUser,
@@ -30,8 +31,9 @@ export default function App() {
   const [authInitialTab, setAuthInitialTab] = useState('login');
   const [settings, setSettings] = useState(() => loadSettings());
 
-  // Logged-in persistent briefs
+  // Logged-in persistent briefs (only saved explicitly via Save Brief button)
   const [briefs, setBriefs] = useState(() => loadStoredBriefs());
+  const [unsavedBrief, setUnsavedBrief] = useState(null);
 
   // Guest Mode ephemeral state — kept strictly in React memory (never persisted)
   const [guestBrief, setGuestBrief] = useState(null);
@@ -116,10 +118,25 @@ export default function App() {
     setActiveView(view);
   };
 
-  const handleSelectBrief = (briefId, filter = 'all') => {
+  const handleSelectBrief = async (briefId, filter = 'all') => {
     setActiveBriefId(briefId);
     setWorkspaceFilter(filter);
     setActiveView('workspace');
+
+    if (!isGuest && settings.mode === 'live' && isUuid(briefId)) {
+      try {
+        const fresh = await api.getBriefById(briefId);
+        if (fresh) {
+          setBriefs((prev) =>
+            prev.some((b) => b.id === briefId)
+              ? prev.map((b) => (b.id === briefId ? fresh : b))
+              : [fresh, ...prev]
+          );
+        }
+      } catch {
+        // Keep currently loaded version if offline / endpoint unavailable
+      }
+    }
   };
 
   const handleLoadSample = (sample) => {
@@ -160,12 +177,13 @@ export default function App() {
           'success'
         );
       } else {
-        setBriefs((prev) => [created, ...prev.filter((b) => b.id !== created.id)]);
+        // Do NOT auto-save! Hold as unsaved until the user clicks "Save Brief".
+        setUnsavedBrief(created);
         setActiveBriefId(created.id);
         setWorkspaceFilter('all');
         setComposerDraft(null);
         setActiveView('workspace');
-        addToast('Brief analyzed with zero assumptions!', 'success');
+        addToast('Analysis ready — click "Save Brief" to add it to your history.', 'info');
       }
     } catch (err) {
       addToast(err.message || 'Analysis failed. Check backend connection in Settings.', 'error');
@@ -181,15 +199,102 @@ export default function App() {
     addToast('Temporary analysis cleared from memory.', 'info');
   };
 
+  const handleSaveNewBrief = async (briefToSave, { draftEmail } = {}) => {
+    if (isGuest || !briefToSave) return null;
+    const saved = await api.saveBrief(briefToSave, { draftEmail });
+    setBriefs((prev) => [saved, ...prev.filter((b) => b.id !== saved.id)]);
+    setUnsavedBrief(null);
+    setActiveBriefId(saved.id);
+    return saved;
+  };
+
+  const handleDiscardUnsaved = () => {
+    setUnsavedBrief(null);
+    setActiveBriefId(null);
+    setActiveView('new');
+    addToast('Unsaved analysis discarded.', 'info');
+  };
+
   const handleUpdateBrief = async (id, patch) => {
     if (isGuest) {
       setGuestBrief((prev) => (prev && prev.id === id ? { ...prev, ...patch } : prev));
-      return;
+      return null;
+    }
+    if (unsavedBrief && unsavedBrief.id === id) {
+      const nextUnsaved = {
+        ...unsavedBrief,
+        ...(patch.title !== undefined ? { title: patch.title } : {}),
+        ...(patch.projectTitle !== undefined ? { title: patch.projectTitle } : {}),
+        ...(patch.clientName !== undefined ? { clientName: patch.clientName ?? '' } : {}),
+        ...(patch.rawText !== undefined ? { rawText: patch.rawText } : {}),
+        ...(patch.originalRequest !== undefined ? { rawText: patch.originalRequest } : {}),
+        ...(patch.draftEmail !== undefined ? { draftEmail: patch.draftEmail } : {}),
+        ...(patch.tone !== undefined ? { tone: patch.tone } : {}),
+        ...(patch.length !== undefined ? { length: patch.length } : {}),
+      };
+      setUnsavedBrief(nextUnsaved);
+      return nextUnsaved;
     }
     setBriefs((prev) =>
       prev.map((b) => (b.id === id ? { ...b, ...patch, updatedAt: new Date().toISOString() } : b))
     );
-    await api.updateBrief(id, patch, { isGuest: false });
+    return api.updateBrief(id, patch, { isGuest: false });
+  };
+
+  /**
+   * Explicit Save Changes from Edit Mode (PATCH /api/briefs/:id).
+   * If editing an unsaved brief, updates the unsaved copy locally without calling PATCH.
+   */
+  const handleSaveBriefEdits = async (id, patch) => {
+    if (isGuest) return null;
+    if (unsavedBrief && unsavedBrief.id === id) {
+      const analysis = patch.analysis || null;
+      const merged = {
+        ...unsavedBrief,
+        ...(patch.projectTitle !== undefined ? { title: patch.projectTitle } : {}),
+        ...(patch.clientName !== undefined ? { clientName: patch.clientName ?? '' } : {}),
+        ...(patch.originalRequest !== undefined ? { rawText: patch.originalRequest } : {}),
+        ...(patch.draftEmail !== undefined ? { draftEmail: patch.draftEmail } : {}),
+        ...(analysis
+          ? {
+              aiSummary: analysis.summary ?? unsavedBrief.aiSummary,
+              checklist: analysis.checklist ?? unsavedBrief.checklist,
+              questions: analysis.questions ?? unsavedBrief.questions,
+              structuredBrief: analysis.brief ?? unsavedBrief.structuredBrief,
+              statistics: analysis.statistics ?? unsavedBrief.statistics,
+              items: [
+                ...(analysis.requirements || []).map((r, i) => ({
+                  id: r.id || `c-${i + 1}`,
+                  pillar: 'confirmed',
+                  ...r,
+                })),
+                ...(analysis.ambiguities || []).map((r, i) => ({
+                  id: r.id || `u-${i + 1}`,
+                  pillar: 'unclear',
+                  ...r,
+                })),
+                ...(analysis.missingDecisions || []).map((r, i) => ({
+                  id: r.id || `m-${i + 1}`,
+                  pillar: 'missing',
+                  ...r,
+                })),
+              ],
+            }
+          : {}),
+      };
+      setUnsavedBrief(merged);
+      return merged;
+    }
+
+    const updated = await api.updateBrief(id, patch, { isGuest: false });
+    if (updated) {
+      setBriefs((prev) =>
+        prev.some((b) => b.id === id)
+          ? prev.map((b) => (b.id === id ? updated : b))
+          : [updated, ...prev]
+      );
+    }
+    return updated;
   };
 
   const handleToggleArchive = async (id) => {
@@ -236,6 +341,7 @@ export default function App() {
     setUser(null);
     setIsGuest(false);
     setGuestBrief(null);
+    setUnsavedBrief(null);
     setShowAuthModal(false);
     setActiveView('home');
     setActiveBriefId(null);
@@ -249,8 +355,13 @@ export default function App() {
     }
   };
 
+  const isCurrentUnsaved =
+    !isGuest && Boolean(unsavedBrief && activeBriefId === unsavedBrief.id);
+
   const activeBrief = isGuest
     ? guestBrief
+    : isCurrentUnsaved
+    ? unsavedBrief
     : briefs.find((b) => b.id === activeBriefId) || null;
 
   const visibleBriefs = isGuest ? (guestBrief ? [guestBrief] : []) : briefs;
@@ -352,10 +463,14 @@ export default function App() {
                     brief={activeBrief}
                     initialFilter={workspaceFilter}
                     isGuest={isGuest}
+                    isUnsaved={isCurrentUnsaved}
+                    onSaveNewBrief={handleSaveNewBrief}
+                    onDiscardUnsaved={handleDiscardUnsaved}
                     onOpenAuth={handleOpenAuth}
                     onForgetGuestBrief={handleForgetGuestBrief}
                     onBack={() => setActiveView('home')}
                     onUpdateBrief={handleUpdateBrief}
+                    onSaveBriefEdits={handleSaveBriefEdits}
                     onDeleteBrief={handleDeleteBrief}
                     onToast={addToast}
                   />

@@ -156,7 +156,7 @@ export function SettingsView({
             type="text"
             value={apiUrl}
             onChange={(e) => setApiUrl(e.target.value)}
-            placeholder="/api (proxied to localhost:5001 or :5000)"
+            placeholder="https://brief-ready-rl53.onrender.com/api"
             className="w-full rounded-2xl px-4 py-2.5 text-sm br-input font-mono-code"
           />
         </div>
