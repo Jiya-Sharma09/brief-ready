@@ -13,6 +13,7 @@ export function TopBar({
   guestMax = 5,
   onOpenAuth,
   apiMode,
+  onSwitchMode,
   onReplaySplash,
   onToast,
 }) {
@@ -53,9 +54,11 @@ export function TopBar({
         </div>
 
         <div className="flex items-center gap-2">
-          <span
-            className="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-semibold border border-[var(--br-border)] bg-[var(--br-surface)] text-[var(--br-text-secondary)]"
-            title="Switch between Live Express API and Demo Mode in Settings"
+          <button
+            type="button"
+            onClick={onSwitchMode}
+            className="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-semibold border border-[var(--br-border)] bg-[var(--br-surface)] hover:bg-[var(--br-surface-soft)] text-[var(--br-text-secondary)] transition cursor-pointer"
+            title="Click to switch between Live Backend API and Local Demo Mode"
           >
             <span
               className={`w-2 h-2 rounded-full ${
@@ -63,7 +66,7 @@ export function TopBar({
               }`}
             />
             {apiMode === 'live' ? 'Live API' : 'Demo Mode'}
-          </span>
+          </button>
 
           <button
             type="button"

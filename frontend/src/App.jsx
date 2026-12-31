@@ -311,6 +311,7 @@ export default function App() {
               guestMax={GUEST_MAX_ANALYSES}
               onOpenAuth={handleOpenAuth}
               apiMode={settings.mode}
+              onSwitchMode={handleSwitchMode}
               onReplaySplash={() => setShowSplash(true)}
               onToast={addToast}
             />
