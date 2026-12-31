@@ -1,5 +1,5 @@
 import { SEED_BRIEFS } from '../data/seedData';
-import { analyzeBriefLocally, generateEmailDraft } from './mockEngine';
+import { analyzeBriefLocally, countPillars, deriveTitle, generateEmailDraft } from './mockEngine';
 
 export const AUTH_STORAGE_KEYS = {
   token: 'briefready_token',
@@ -103,7 +103,7 @@ async function request(path, options = {}) {
     });
   } catch {
     const netErr = new Error(
-      'Cannot reach backend server (http://localhost:5000). Start the backend or switch to Demo Mode in Settings.'
+      'Cannot reach backend server. Start the backend or switch to Demo Mode in Settings.'
     );
     netErr.status = 0;
     throw netErr;
@@ -121,6 +121,104 @@ async function request(path, options = {}) {
     throw err;
   }
   return data;
+}
+
+function normalizePillarEntry(entry, pillar, index, defaultCategory) {
+  if (typeof entry === 'string') {
+    return {
+      id: `${pillar[0]}-${index + 1}`,
+      pillar,
+      category: defaultCategory,
+      title: entry.trim(),
+      citation: null,
+      detail:
+        pillar === 'confirmed'
+          ? 'Explicitly extracted from the client request.'
+          : pillar === 'unclear'
+          ? 'Flagged as ambiguous or needing clearer acceptance criteria.'
+          : 'Not specified in the client request.',
+      question:
+        pillar === 'confirmed'
+          ? undefined
+          : `Could you clarify details around "${entry.trim()}"?`,
+    };
+  }
+
+  const obj = entry && typeof entry === 'object' ? entry : {};
+  const citation =
+    obj.citation ?? obj.quote ?? obj.exactQuote ?? obj.sourceQuote ?? obj.phrase ?? obj.sourceText ?? obj.evidence ?? null;
+  const title =
+    obj.title || obj.requirement || obj.item || obj.topic || obj.name || obj.issue || obj.summary || obj.text || `${defaultCategory} #${index + 1}`;
+  const detail =
+    obj.detail || obj.description || obj.reason || obj.explanation || obj.impact || obj.whyItMatters || obj.note || (pillar === 'confirmed' ? 'Explicitly stated in the original client request.' : pillar === 'unclear' ? 'Ambiguous wording requires clarification before scoping.' : 'Missing critical detail not mentioned in the client request.');
+  const question =
+    obj.question || obj.clarification || obj.clarifyingQuestion || obj.suggestedQuestion || (pillar === 'confirmed' ? undefined : `Could you clarify "${title}"?`);
+
+  return {
+    id: obj.id || `${pillar[0]}-${index + 1}`,
+    pillar,
+    category: obj.category || obj.type || obj.area || defaultCategory,
+    title: String(title),
+    citation: typeof citation === 'string' && citation.trim() ? citation.trim() : null,
+    detail: String(detail),
+    ...(question ? { question: String(question) } : {}),
+  };
+}
+
+function normalizeAiAnalysisResponse(payload, { rawText, title, clientName, tone, length }, isGuest) {
+  const data = payload?.data || payload?.analysis || payload || {};
+  const reqs = Array.isArray(data.requirements) ? data.requirements : [];
+  const ambs = Array.isArray(data.ambiguities) ? data.ambiguities : [];
+  const missing = Array.isArray(data.missingDecisions) ? data.missingDecisions : [];
+
+  const items = [
+    ...reqs.map((entry, idx) => normalizePillarEntry(entry, 'confirmed', idx, 'Requirement')),
+    ...ambs.map((entry, idx) => normalizePillarEntry(entry, 'unclear', idx, 'Ambiguity')),
+    ...missing.map((entry, idx) => normalizePillarEntry(entry, 'missing', idx, 'Missing Decision')),
+  ];
+
+  // Attach standalone backend questions to unclear/missing cards without a question, or keep full list
+  const rawQuestions = Array.isArray(data.questions) ? data.questions : [];
+  const checklist = Array.isArray(data.checklist) ? data.checklist : [];
+  const structuredBrief =
+    data.brief && typeof data.brief === 'object' && !Array.isArray(data.brief)
+      ? data.brief
+      : null;
+
+  const computed = countPillars(items);
+  const stats = data.statistics && typeof data.statistics === 'object'
+    ? {
+        confirmed: Number.isFinite(Number(data.statistics.confirmed)) ? Number(data.statistics.confirmed) : computed.confirmed,
+        unclear: Number.isFinite(Number(data.statistics.unclear)) ? Number(data.statistics.unclear) : computed.unclear,
+        missing: Number.isFinite(Number(data.statistics.missing)) ? Number(data.statistics.missing) : computed.missing,
+      }
+    : computed;
+
+  const resolvedTitle = (title || '').trim() || structuredBrief?.projectTitle || structuredBrief?.title || deriveTitle(rawText);
+  const resolvedClient = (clientName || '').trim() || structuredBrief?.clientName || 'Client Contact';
+  const aiSummary =
+    (typeof data.summary === 'string' && data.summary.trim()) ||
+    `Parsed ${stats.confirmed} confirmed, ${stats.unclear} unclear, and ${stats.missing} missing item(s) with zero assumptions.`;
+
+  const now = new Date().toISOString();
+  return {
+    id: `${isGuest ? 'guest' : 'brief'}-${Date.now()}`,
+    title: resolvedTitle,
+    clientName: resolvedClient,
+    status: 'active',
+    createdAt: now,
+    updatedAt: now,
+    tone,
+    length,
+    rawText: rawText.trim(),
+    aiSummary,
+    statistics: stats,
+    items,
+    checklist,
+    questions: rawQuestions,
+    structuredBrief,
+    ...(isGuest ? { ephemeral: true } : {}),
+  };
 }
 
 export const api = {
@@ -200,44 +298,49 @@ export const api = {
     return loadStoredBriefs();
   },
 
+  /**
+   * POST /api/ai/analyze (public endpoint — works for both Guest and Logged-In users)
+   * Vite proxies /api/ai -> http://localhost:5001
+   */
   async analyzeBrief({ rawText, title, clientName, tone, length }, { isGuest = false } = {}) {
     const settings = loadSettings();
 
-    // Guest mode is ephemeral: never save to DB history or localStorage
-    if (isGuest) {
-      if (settings.mode === 'live') {
-        try {
-          const data = await request('/briefs/analyze', {
-            method: 'POST',
-            body: JSON.stringify({ rawText, title, clientName, tone, length, guest: true }),
-          });
-          return { ...(data.brief || data), ephemeral: true };
-        } catch {
-          // If backend analysis endpoint isn't wired or requires auth yet, fall back locally
-        }
+    if (settings.mode === 'live') {
+      const requestBody = {
+        projectTitle: (title || '').trim() || deriveTitle(rawText),
+        clientName: (clientName || '').trim() || 'Client',
+        requestText: rawText.trim(),
+        preferences: {
+          tone: tone || 'professional',
+          length: length || 'standard',
+        },
+      };
+
+      const res = await request('/ai/analyze', {
+        method: 'POST',
+        body: JSON.stringify(requestBody),
+      });
+
+      const normalized = normalizeAiAnalysisResponse(
+        res,
+        { rawText, title: requestBody.projectTitle, clientName: requestBody.clientName, tone, length },
+        isGuest
+      );
+
+      // Persist ONLY for logged-in users (Guest Mode stays strictly ephemeral)
+      if (!isGuest) {
+        const existing = loadStoredBriefs();
+        saveStoredBriefs([normalized, ...existing]);
       }
-      await new Promise((r) => setTimeout(r, 950));
-      const brief = analyzeBriefLocally({ rawText, title, clientName, tone, length });
+      return normalized;
+    }
+
+    // Demo Mode (local zero-assumption engine)
+    await new Promise((r) => setTimeout(r, isGuest ? 900 : 1100));
+    const brief = analyzeBriefLocally({ rawText, title, clientName, tone, length });
+    if (isGuest) {
       return { ...brief, id: `guest-${Date.now()}`, ephemeral: true };
     }
-
-    if (settings.mode === 'live') {
-      try {
-        const data = await request('/briefs/analyze', {
-          method: 'POST',
-          body: JSON.stringify({ rawText, title, clientName, tone, length }),
-        });
-        return data.brief || data;
-      } catch (err) {
-        // Re-throw auth/rate errors so user knows; fall back gracefully only if route isn't built (404)
-        if (err.status === 401 || err.status === 403 || err.status === 429) {
-          throw err;
-        }
-      }
-    }
-
-    await new Promise((r) => setTimeout(r, 1100));
-    const brief = analyzeBriefLocally({ rawText, title, clientName, tone, length });
     const existing = loadStoredBriefs();
     saveStoredBriefs([brief, ...existing]);
     return brief;

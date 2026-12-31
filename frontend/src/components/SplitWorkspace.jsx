@@ -11,6 +11,7 @@ import {
   EyeOff,
   HelpCircle,
   Lightbulb,
+  ListChecks,
   LogIn,
   Mail,
   Quote,
@@ -161,7 +162,22 @@ export function SplitWorkspace({
     setActiveItemId(null);
   }, [brief?.id]);
 
-  const counts = useMemo(() => countPillars(brief?.items || []), [brief?.items]);
+  const counts = useMemo(() => {
+    const computed = countPillars(brief?.items || []);
+    if (brief?.statistics && typeof brief.statistics === 'object') {
+      return {
+        confirmed: Number.isFinite(Number(brief.statistics.confirmed)) ? Number(brief.statistics.confirmed) : computed.confirmed,
+        unclear: Number.isFinite(Number(brief.statistics.unclear)) ? Number(brief.statistics.unclear) : computed.unclear,
+        missing: Number.isFinite(Number(brief.statistics.missing)) ? Number(brief.statistics.missing) : computed.missing,
+      };
+    }
+    return computed;
+  }, [brief?.items, brief?.statistics]);
+
+  const hasChecklistOrQuestions =
+    (Array.isArray(brief?.checklist) && brief.checklist.length > 0) ||
+    (Array.isArray(brief?.questions) && brief.questions.length > 0) ||
+    (brief?.structuredBrief && Object.keys(brief.structuredBrief).length > 0);
 
   const openItems = useMemo(
     () => (brief?.items || []).filter((i) => i.pillar !== 'confirmed'),
@@ -528,6 +544,19 @@ export function SplitWorkspace({
               >
                 <Mail className="w-3.5 h-3.5" /> Email Draft
               </button>
+              {hasChecklistOrQuestions && (
+                <button
+                  type="button"
+                  onClick={() => setRightTab('extras')}
+                  className={`px-4 py-1.5 rounded-full text-xs font-semibold transition cursor-pointer inline-flex items-center gap-1.5 ${
+                    rightTab === 'extras'
+                      ? 'br-btn-primary text-[#fffaf4]'
+                      : 'text-[var(--br-text-secondary)] hover:text-[var(--br-text)]'
+                  }`}
+                >
+                  <ListChecks className="w-3.5 h-3.5" /> Brief & Checklist
+                </button>
+              )}
             </div>
 
             {rightTab === 'pillars' && (
@@ -624,7 +653,7 @@ export function SplitWorkspace({
                 );
               })}
             </div>
-          ) : (
+          ) : rightTab === 'email' ? (
             <div className="p-4 sm:p-5 space-y-4">
               {/* Tone + Length Controls (mirroring Reference 1!) */}
               <div className="flex flex-wrap items-center justify-between gap-3">
@@ -778,6 +807,87 @@ export function SplitWorkspace({
                   </button>
                 </div>
               </div>
+            </div>
+          ) : (
+            <div className="p-4 sm:p-5 space-y-5 max-h-[640px] overflow-y-auto">
+              {Array.isArray(brief.checklist) && brief.checklist.length > 0 && (
+                <div className="space-y-2.5">
+                  <h3 className="font-display text-sm font-bold text-[var(--br-text)] flex items-center gap-2">
+                    <ListChecks className="w-4 h-4 text-[var(--br-primary)]" /> Discovery Checklist
+                  </h3>
+                  <ul className="space-y-2">
+                    {brief.checklist.map((entry, idx) => {
+                      const label =
+                        typeof entry === 'string'
+                          ? entry
+                          : entry?.item || entry?.title || entry?.task || entry?.text || JSON.stringify(entry);
+                      return (
+                        <li
+                          key={`chk-${idx}`}
+                          className="flex items-start gap-2.5 rounded-xl px-3.5 py-2.5 bg-[var(--br-bg-elevated)] border border-[var(--br-border)] text-xs sm:text-sm text-[var(--br-text-secondary)]"
+                        >
+                          <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-[var(--br-confirmed-badge)]" />
+                          <span>{label}</span>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              )}
+
+              {Array.isArray(brief.questions) && brief.questions.length > 0 && (
+                <div className="space-y-2.5">
+                  <h3 className="font-display text-sm font-bold text-[var(--br-text)] flex items-center gap-2">
+                    <HelpCircle className="w-4 h-4 text-[var(--br-unclear-badge)]" /> Clarifying Questions
+                  </h3>
+                  <ol className="space-y-2">
+                    {brief.questions.map((q, idx) => {
+                      const text =
+                        typeof q === 'string'
+                          ? q
+                          : q?.question || q?.text || q?.title || JSON.stringify(q);
+                      return (
+                        <li
+                          key={`q-${idx}`}
+                          className="flex items-start gap-2.5 rounded-xl px-3.5 py-2.5 bg-[var(--br-unclear-bg)]/60 border border-[var(--br-unclear-border)] text-xs sm:text-sm text-[var(--br-text)]"
+                        >
+                          <span className="font-bold text-[var(--br-unclear-text)] shrink-0">
+                            {idx + 1}.
+                          </span>
+                          <span>{text}</span>
+                        </li>
+                      );
+                    })}
+                  </ol>
+                </div>
+              )}
+
+              {brief.structuredBrief && Object.keys(brief.structuredBrief).length > 0 && (
+                <div className="space-y-2.5">
+                  <h3 className="font-display text-sm font-bold text-[var(--br-text)]">
+                    Structured Brief Details
+                  </h3>
+                  <div className="grid grid-cols-1 gap-2.5">
+                    {Object.entries(brief.structuredBrief).map(([key, value]) => (
+                      <div
+                        key={key}
+                        className="rounded-xl px-3.5 py-2.5 bg-[var(--br-bg-elevated)] border border-[var(--br-border)] text-xs"
+                      >
+                        <p className="font-bold uppercase tracking-wider text-[10px] text-[var(--br-text-muted)] mb-1">
+                          {key.replace(/([A-Z])/g, ' $1').replace(/_/g, ' ')}
+                        </p>
+                        <p className="text-[var(--br-text-secondary)] whitespace-pre-wrap leading-relaxed">
+                          {typeof value === 'string'
+                            ? value
+                            : Array.isArray(value)
+                            ? value.map((v) => (typeof v === 'string' ? `• ${v}` : `• ${JSON.stringify(v)}`)).join('\n')
+                            : JSON.stringify(value, null, 2)}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </section>

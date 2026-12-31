@@ -103,7 +103,7 @@ export default function App() {
     setSettings(next);
     addToast(
       nextMode === 'live'
-        ? 'Switched to Live API (http://localhost:5000/api)'
+        ? 'Switched to Live Backend API'
         : 'Switched to Local Demo Mode',
       'info'
     );

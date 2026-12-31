@@ -249,18 +249,26 @@ export function generateEmailDraft(brief, { tone = 'professional', length = 'sta
           .join('\n')
       : '- Initial project overview reviewed';
 
-  const questionLines = openItems.map((item, idx) => {
-    const baseQ = item.question || `Could you clarify details around "${item.title}"?`;
-    if (length === 'short') {
-      return `${idx + 1}. ${item.category}: ${baseQ}`;
-    }
-    if (length === 'long') {
-      const refNote = item.citation ? ` (you mentioned "${item.citation}")` : '';
-      return `${idx + 1}. ${item.title}${refNote}\n   ${baseQ}\n   Why this helps: ${item.detail}`;
-    }
-    const refTag = item.citation ? ` (re: "${item.citation}")` : '';
-    return `${idx + 1}. [${item.category}] ${baseQ}${refTag}`;
-  });
+  const questionLines =
+    openItems.length > 0
+      ? openItems.map((item, idx) => {
+          const baseQ = item.question || `Could you clarify details around "${item.title}"?`;
+          if (length === 'short') {
+            return `${idx + 1}. ${item.category}: ${baseQ}`;
+          }
+          if (length === 'long') {
+            const refNote = item.citation ? ` (you mentioned "${item.citation}")` : '';
+            return `${idx + 1}. ${item.title}${refNote}\n   ${baseQ}\n   Why this helps: ${item.detail}`;
+          }
+          const refTag = item.citation ? ` (re: "${item.citation}")` : '';
+          return `${idx + 1}. [${item.category}] ${baseQ}${refTag}`;
+        })
+      : Array.isArray(brief.questions) && brief.questions.length > 0
+      ? brief.questions.map((q, idx) => {
+          const text = typeof q === 'string' ? q : q?.question || q?.text || q?.title || '';
+          return `${idx + 1}. ${text}`;
+        })
+      : [];
 
   const questionsBlock =
     questionLines.length > 0

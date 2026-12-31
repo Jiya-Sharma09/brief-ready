@@ -195,7 +195,7 @@ export function AuthScreen({
           <div className="relative z-10 mt-7 pt-5 border-t border-[#f5d5b0]/15 flex items-center justify-between gap-2 text-[11px] text-[#f0dec8]/80">
             <span className="inline-flex items-center gap-1.5">
               <ShieldCheck className="w-4 h-4 text-[#f0cda5]" />
-              {settings?.mode === 'live' ? 'Live API (localhost:5000)' : 'Local Demo Mode'}
+              {settings?.mode === 'live' ? 'Live Backend API' : 'Local Demo Mode'}
             </span>
             {onSwitchMode && (
               <button
