@@ -17,7 +17,6 @@ import {
   loadSettings,
   loadStoredBriefs,
   loadStoredUser,
-  resetDemoBriefs,
   saveSettings,
 } from './services/api';
 
@@ -67,7 +66,7 @@ export default function App() {
     api.listBriefs().then((list) => {
       if (Array.isArray(list)) setBriefs(list);
     });
-  }, [user, isGuest, settings.mode]);
+  }, [user, isGuest]);
 
   const addToast = useCallback((message, type = 'info') => {
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
@@ -98,19 +97,6 @@ export default function App() {
     );
   };
 
-  const handleSwitchMode = () => {
-    const nextMode = settings.mode === 'live' ? 'demo' : 'live';
-    const next = { ...settings, mode: nextMode };
-    saveSettings(next);
-    setSettings(next);
-    addToast(
-      nextMode === 'live'
-        ? 'Switched to Live Backend API'
-        : 'Switched to Local Demo Mode',
-      'info'
-    );
-  };
-
   const handleNavigate = (view) => {
     if (view === 'new') {
       setComposerDraft(null);
@@ -123,7 +109,7 @@ export default function App() {
     setWorkspaceFilter(filter);
     setActiveView('workspace');
 
-    if (!isGuest && settings.mode === 'live' && isUuid(briefId)) {
+    if (!isGuest && isUuid(briefId)) {
       try {
         const fresh = await api.getBriefById(briefId);
         if (fresh) {
@@ -329,16 +315,10 @@ export default function App() {
     setSettings(next);
   };
 
-  const handleResetDemoData = () => {
-    const restored = resetDemoBriefs();
-    setBriefs(restored);
-    setActiveBriefId(restored[0]?.id || null);
-    addToast('Sample briefs restored.', 'success');
-  };
-
   const handleLogout = () => {
     api.logout();
     setUser(null);
+    setBriefs([]);
     setIsGuest(false);
     setGuestBrief(null);
     setUnsavedBrief(null);
@@ -375,10 +355,8 @@ export default function App() {
         <div className="flex-1 overflow-y-auto">
           <AuthScreen
             initialTab={authInitialTab}
-            settings={settings}
             isReturningFromGuest={isGuest && showAuthModal}
             onBackToApp={() => setShowAuthModal(false)}
-            onSwitchMode={handleSwitchMode}
             onContinueAsGuest={handleContinueAsGuest}
             onAuthenticated={(authedUser) => {
               setUser(authedUser);
@@ -421,8 +399,6 @@ export default function App() {
               guestRemaining={guestRemaining}
               guestMax={GUEST_MAX_ANALYSES}
               onOpenAuth={handleOpenAuth}
-              apiMode={settings.mode}
-              onSwitchMode={handleSwitchMode}
               onReplaySplash={() => setShowSplash(true)}
               onToast={addToast}
             />
@@ -507,7 +483,6 @@ export default function App() {
                     darkMode={darkMode}
                     onToggleDarkMode={() => setDarkMode((v) => !v)}
                     onReplaySplash={() => setShowSplash(true)}
-                    onResetDemoData={handleResetDemoData}
                     onToast={addToast}
                   />
                 )}

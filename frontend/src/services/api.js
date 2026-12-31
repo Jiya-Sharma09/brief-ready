@@ -1,5 +1,4 @@
-import { SEED_BRIEFS } from '../data/seedData';
-import { analyzeBriefLocally, countPillars, deriveTitle, generateEmailDraft } from './mockEngine';
+import { countPillars, deriveTitle, generateEmailDraft } from './mockEngine';
 
 export const DEPLOYED_API_URL = 'https://brief-ready-rl53.onrender.com/api';
 
@@ -13,10 +12,8 @@ export const AUTH_STORAGE_KEYS = {
 export const GUEST_MAX_ANALYSES = 5;
 
 export const DEFAULT_SETTINGS = {
-  apiUrl: import.meta.env.VITE_API_URL || DEPLOYED_API_URL,
   defaultTone: 'professional',
   defaultLength: 'standard',
-  mode: 'live', // 'live' (deployed Render backend) | 'demo' (local mock)
 };
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -38,7 +35,10 @@ export function loadSettings() {
     const raw = localStorage.getItem(AUTH_STORAGE_KEYS.settings);
     if (!raw) return DEFAULT_SETTINGS;
     const parsed = JSON.parse(raw);
-    return { ...DEFAULT_SETTINGS, ...parsed };
+    return {
+      defaultTone: parsed.defaultTone || DEFAULT_SETTINGS.defaultTone,
+      defaultLength: parsed.defaultLength || DEFAULT_SETTINGS.defaultLength,
+    };
   } catch {
     return DEFAULT_SETTINGS;
   }
@@ -76,14 +76,11 @@ export function saveStoredSession(user, token) {
 export function loadStoredBriefs() {
   try {
     const raw = localStorage.getItem(AUTH_STORAGE_KEYS.briefs);
-    if (!raw) {
-      localStorage.setItem(AUTH_STORAGE_KEYS.briefs, JSON.stringify(SEED_BRIEFS));
-      return SEED_BRIEFS;
-    }
+    if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : SEED_BRIEFS;
+    return Array.isArray(parsed) ? parsed : [];
   } catch {
-    return SEED_BRIEFS;
+    return [];
   }
 }
 
@@ -91,15 +88,9 @@ export function saveStoredBriefs(briefs) {
   localStorage.setItem(AUTH_STORAGE_KEYS.briefs, JSON.stringify(briefs));
 }
 
-export function resetDemoBriefs() {
-  localStorage.setItem(AUTH_STORAGE_KEYS.briefs, JSON.stringify(SEED_BRIEFS));
-  return SEED_BRIEFS;
-}
-
 async function request(path, options = {}) {
-  const settings = loadSettings();
   const token = getStoredToken();
-  const baseUrl = (settings.apiUrl || DEPLOYED_API_URL).replace(/\/$/, '');
+  const baseUrl = (import.meta.env.VITE_API_URL || DEPLOYED_API_URL).replace(/\/$/, '');
   const url = `${baseUrl}${path}`;
 
   let res;
@@ -114,7 +105,7 @@ async function request(path, options = {}) {
     });
   } catch {
     const netErr = new Error(
-      `Cannot reach backend (${baseUrl}). Check your connection or switch to Demo Mode.`
+      'Unable to connect to BriefReady server. Please check your internet connection and try again.'
     );
     netErr.status = 0;
     throw netErr;
@@ -457,26 +448,10 @@ export const api = {
    * Success (201): { message, user: { id, username } } — NO JWT returned.
    */
   async register({ username, email, password }) {
-    const settings = loadSettings();
-    if (settings.mode === 'live') {
-      return request('/auth/register', {
-        method: 'POST',
-        body: JSON.stringify({ username, email, password }),
-      });
-    }
-    await new Promise((r) => setTimeout(r, 450));
-    if (!username || !email || !password) {
-      const err = new Error('Please provide username, email, and password');
-      err.status = 400;
-      throw err;
-    }
-    return {
-      message: 'User registered successfully',
-      user: {
-        id: `demo-${Date.now()}`,
-        username,
-      },
-    };
+    return request('/auth/register', {
+      method: 'POST',
+      body: JSON.stringify({ username, email, password }),
+    });
   },
 
   /**
@@ -485,65 +460,47 @@ export const api = {
    * Success (200): { message, user: { id, username, email }, token }
    */
   async login({ email, password }) {
-    const settings = loadSettings();
-    if (settings.mode === 'live') {
-      const data = await request('/auth/login', {
-        method: 'POST',
-        body: JSON.stringify({ email, password }),
-      });
-      if (data.token) {
-        saveStoredSession(data.user, data.token);
-      }
-      return data.user;
+    const data = await request('/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ email, password }),
+    });
+    if (data.token) {
+      saveStoredSession(data.user, data.token);
     }
-    await new Promise((r) => setTimeout(r, 450));
-    const derivedUsername = email
-      .split('@')[0]
-      .replace(/[^a-zA-Z0-9_.-]+/g, '_')
-      .toLowerCase();
-    const user = {
-      id: 'demo-user',
-      username: derivedUsername || 'briefready_dev',
-      email,
-    };
-    saveStoredSession(user, 'demo-jwt-token');
-    return user;
+    return data.user;
   },
 
   logout() {
     saveStoredSession(null, null);
+    localStorage.removeItem(AUTH_STORAGE_KEYS.briefs);
   },
 
   async listBriefs() {
-    const settings = loadSettings();
+    if (!getStoredToken()) return [];
     const localBriefs = loadStoredBriefs();
-
-    if (settings.mode === 'live' && getStoredToken()) {
-      try {
-        const res = await request('/briefs');
-        const list = Array.isArray(res)
-          ? res
-          : Array.isArray(res.data)
-          ? res.data
-          : Array.isArray(res.data?.briefs)
-          ? res.data.briefs
-          : Array.isArray(res.briefs)
-          ? res.briefs
-          : null;
-        if (list) {
-          const serverBriefs = list.map(normalizeSavedBrief);
-          const serverIds = new Set(serverBriefs.map((b) => b.id));
-          // Merge locally-saved briefs not yet returned by backend so Save -> History never disappears
-          const merged = [
-            ...serverBriefs,
-            ...localBriefs.filter((b) => b && !serverIds.has(b.id) && b.isSaved !== false),
-          ].sort((a, b) => new Date(b.updatedAt || 0) - new Date(a.updatedAt || 0));
-          saveStoredBriefs(merged);
-          return merged;
-        }
-      } catch {
-        // Keep local history if GET /api/briefs fails or returns 401/404
+    try {
+      const res = await request('/briefs');
+      const list = Array.isArray(res)
+        ? res
+        : Array.isArray(res.data)
+        ? res.data
+        : Array.isArray(res.data?.briefs)
+        ? res.data.briefs
+        : Array.isArray(res.briefs)
+        ? res.briefs
+        : null;
+      if (list) {
+        const serverBriefs = list.map(normalizeSavedBrief);
+        const serverIds = new Set(serverBriefs.map((b) => b.id));
+        const merged = [
+          ...serverBriefs,
+          ...localBriefs.filter((b) => b && !serverIds.has(b.id) && b.isSaved !== false),
+        ].sort((a, b) => new Date(b.updatedAt || 0) - new Date(a.updatedAt || 0));
+        saveStoredBriefs(merged);
+        return merged;
       }
+    } catch {
+      return localBriefs;
     }
     return localBriefs;
   },
@@ -552,8 +509,7 @@ export const api = {
    * GET /api/briefs/:id (JWT required)
    */
   async getBriefById(id) {
-    const settings = loadSettings();
-    if (settings.mode === 'live' && getStoredToken() && isUuid(id)) {
+    if (getStoredToken() && isUuid(id)) {
       const res = await request(`/briefs/${id}`);
       return normalizeSavedBrief(res);
     }
@@ -565,49 +521,33 @@ export const api = {
    * Returns an unsaved analysis object; user must explicitly click "Save Brief".
    */
   async analyzeBrief({ rawText, title, clientName, tone, length }, { isGuest = false } = {}) {
-    const settings = loadSettings();
-
-    if (settings.mode === 'live') {
-      const requestBody = {
-        projectTitle: (title || '').trim() || deriveTitle(rawText),
-        clientName: (clientName || '').trim() || 'Client',
-        requestText: rawText.trim(),
-        preferences: {
-          tone: tone || 'professional',
-          length: length || 'standard',
-        },
-      };
-
-      const res = await request('/ai/analyze', {
-        method: 'POST',
-        body: JSON.stringify(requestBody),
-      });
-
-      return normalizeAiAnalysisResponse(
-        res,
-        { rawText, title: requestBody.projectTitle, clientName: requestBody.clientName, tone, length },
-        isGuest
-      );
-    }
-
-    // Demo Mode (local zero-assumption engine — also does NOT auto-save!)
-    await new Promise((r) => setTimeout(r, isGuest ? 900 : 1100));
-    const brief = analyzeBriefLocally({ rawText, title, clientName, tone, length });
-    return {
-      ...brief,
-      id: isGuest ? `guest-${Date.now()}` : `draft-${Date.now()}`,
-      isSaved: false,
-      ...(isGuest ? { ephemeral: true } : {}),
+    const requestBody = {
+      projectTitle: (title || '').trim() || deriveTitle(rawText),
+      clientName: (clientName || '').trim() || 'Client',
+      requestText: rawText.trim(),
+      preferences: {
+        tone: tone || 'professional',
+        length: length || 'standard',
+      },
     };
+
+    const res = await request('/ai/analyze', {
+      method: 'POST',
+      body: JSON.stringify(requestBody),
+    });
+
+    return normalizeAiAnalysisResponse(
+      res,
+      { rawText, title: requestBody.projectTitle, clientName: requestBody.clientName, tone, length },
+      isGuest
+    );
   },
 
   /**
    * Explicit Save Brief action (separate from Analyze).
-   * Calls POST /api/briefs with JWT when in Live Mode; falls back to localStorage
-   * in Demo Mode or if POST /api/briefs is not deployed yet.
+   * Calls POST /api/briefs/save-brief with JWT.
    */
   async saveBrief(brief, { draftEmail } = {}) {
-    const settings = loadSettings();
     const emailToSave =
       typeof draftEmail === 'string' && draftEmail.trim()
         ? draftEmail
@@ -615,51 +555,28 @@ export const api = {
         ? brief.draftEmail
         : null;
 
-    if (settings.mode === 'live' && getStoredToken()) {
-      const payload = {
-        projectTitle: (brief.title || '').trim() || deriveTitle(brief.rawText || ''),
-        clientName: (brief.clientName || '').trim() || null,
-        originalRequest: (brief.rawText || '').trim(),
-        analysis: buildAnalysisPayload(brief),
-        draftEmail: emailToSave,
-      };
-      try {
-        const res = await request('/briefs/save-brief', {
-          method: 'POST',
-          body: JSON.stringify(payload),
-        });
-        const serverRow = res?.data || res || {};
-        // Backend returns { id, projectTitle, clientName, status, createdAt } — preserve full analysis locally too
-        const saved = {
-          ...brief,
-          id: serverRow.id || brief.id,
-          title: serverRow.projectTitle || payload.projectTitle,
-          clientName: serverRow.clientName ?? payload.clientName ?? 'Client Contact',
-          status: serverRow.status || 'active',
-          createdAt: serverRow.createdAt || brief.createdAt || new Date().toISOString(),
-          updatedAt: serverRow.updatedAt || serverRow.createdAt || new Date().toISOString(),
-          draftEmail: emailToSave,
-          isSaved: true,
-        };
-        const existing = loadStoredBriefs();
-        saveStoredBriefs([saved, ...existing.filter((b) => b.id !== saved.id)]);
-        return saved;
-      } catch (err) {
-        // Surface real auth/validation/server errors; fall back locally only if route doesn't exist (404)
-        if (err.status && err.status !== 404) {
-          throw err;
-        }
-      }
-    }
+    const payload = {
+      projectTitle: (brief.title || '').trim() || deriveTitle(brief.rawText || ''),
+      clientName: (brief.clientName || '').trim() || null,
+      originalRequest: (brief.rawText || '').trim(),
+      analysis: buildAnalysisPayload(brief),
+      draftEmail: emailToSave,
+    };
 
-    const now = new Date().toISOString();
+    const res = await request('/briefs/save-brief', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    const serverRow = res?.data || res || {};
     const saved = {
       ...brief,
-      id: brief.id && !brief.id.startsWith('draft-') ? brief.id : `brief-${Date.now()}`,
+      id: serverRow.id || brief.id,
+      title: serverRow.projectTitle || payload.projectTitle,
+      clientName: serverRow.clientName ?? payload.clientName ?? 'Client Contact',
+      status: serverRow.status || 'active',
+      createdAt: serverRow.createdAt || brief.createdAt || new Date().toISOString(),
+      updatedAt: serverRow.updatedAt || serverRow.createdAt || new Date().toISOString(),
       draftEmail: emailToSave,
-      status: brief.status || 'active',
-      createdAt: brief.createdAt || now,
-      updatedAt: now,
       isSaved: true,
     };
     const existing = loadStoredBriefs();
@@ -669,16 +586,11 @@ export const api = {
 
   /**
    * PATCH /api/briefs/:id (JWT required — authenticated users only)
-   * Accepts exact backend contract fields:
-   *   { projectTitle?, clientName?, originalRequest?, analysis?, draftEmail? }
-   * Returns updated normalized brief from response.data without triggering Gemini.
    */
   async updateBrief(id, patch, { isGuest = false } = {}) {
     if (isGuest) return null;
-    const settings = loadSettings();
 
-    // Only call remote PATCH for real backend UUIDs in Live Mode
-    if (settings.mode === 'live' && getStoredToken() && isUuid(id)) {
+    if (getStoredToken() && isUuid(id)) {
       const payload = {};
       if (patch.projectTitle !== undefined) payload.projectTitle = patch.projectTitle;
       if (patch.clientName !== undefined) payload.clientName = patch.clientName;
@@ -701,11 +613,10 @@ export const api = {
       }
     }
 
-    // Local / non-UUID brief update (preserves edit experience in Demo Mode or unsynced briefs)
     const existing = loadStoredBriefs();
     const updated = existing.map((b) => {
       if (b.id !== id) return b;
-      const merged = {
+      return {
         ...b,
         ...(patch.title !== undefined ? { title: patch.title } : {}),
         ...(patch.projectTitle !== undefined ? { title: patch.projectTitle } : {}),
@@ -716,24 +627,8 @@ export const api = {
         ...(patch.status !== undefined ? { status: patch.status } : {}),
         ...(patch.tone !== undefined ? { tone: patch.tone } : {}),
         ...(patch.length !== undefined ? { length: patch.length } : {}),
-        ...(patch.aiSummary !== undefined ? { aiSummary: patch.aiSummary } : {}),
-        ...(patch.items !== undefined ? { items: patch.items } : {}),
-        ...(patch.checklist !== undefined ? { checklist: patch.checklist } : {}),
-        ...(patch.questions !== undefined ? { questions: patch.questions } : {}),
-        ...(patch.structuredBrief !== undefined ? { structuredBrief: patch.structuredBrief } : {}),
-        ...(patch.statistics !== undefined ? { statistics: patch.statistics } : {}),
         updatedAt: new Date().toISOString(),
       };
-      if (patch.analysis) {
-        const norm = normalizeSavedBrief({
-          ...merged,
-          projectTitle: merged.title,
-          originalRequest: merged.rawText,
-          analysis: patch.analysis,
-        });
-        return norm;
-      }
-      return merged;
     });
     saveStoredBriefs(updated);
     return updated.find((b) => b.id === id) || null;
@@ -741,12 +636,11 @@ export const api = {
 
   async deleteBrief(id, { isGuest = false } = {}) {
     if (isGuest) return [];
-    const settings = loadSettings();
-    if (settings.mode === 'live' && getStoredToken() && isUuid(id)) {
+    if (getStoredToken() && isUuid(id)) {
       try {
         await request(`/briefs/${id}`, { method: 'DELETE' });
       } catch {
-        // fallback below
+        // remove from local view if remote delete route isn't implemented
       }
     }
     const existing = loadStoredBriefs();

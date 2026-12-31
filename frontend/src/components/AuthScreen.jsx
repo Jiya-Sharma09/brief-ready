@@ -22,10 +22,8 @@ export function AuthScreen({
   initialTab = 'login',
   onAuthenticated,
   onContinueAsGuest,
-  onSwitchMode,
   onBackToApp,
   onToast,
-  settings,
   isReturningFromGuest = false,
 }) {
   const [tab, setTab] = useState(initialTab); // 'login' | 'signup'
@@ -192,20 +190,9 @@ export function AuthScreen({
             </div>
           </div>
 
-          <div className="relative z-10 mt-7 pt-5 border-t border-[#f5d5b0]/15 flex items-center justify-between gap-2 text-[11px] text-[#f0dec8]/80">
-            <span className="inline-flex items-center gap-1.5">
-              <ShieldCheck className="w-4 h-4 text-[#f0cda5]" />
-              {settings?.mode === 'live' ? 'Live Backend API' : 'Local Demo Mode'}
-            </span>
-            {onSwitchMode && (
-              <button
-                type="button"
-                onClick={onSwitchMode}
-                className="underline hover:text-[#fff8ef] cursor-pointer"
-              >
-                Switch to {settings?.mode === 'live' ? 'Demo' : 'Live'}
-              </button>
-            )}
+          <div className="relative z-10 mt-7 pt-5 border-t border-[#f5d5b0]/15 flex items-center gap-2 text-[11px] text-[#f0dec8]/80">
+            <ShieldCheck className="w-4 h-4 text-[#f0cda5]" />
+            <span>Zero-assumption scoping secured with JWT</span>
           </div>
         </div>
 
