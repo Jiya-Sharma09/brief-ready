@@ -11,6 +11,7 @@ import {
   EyeOff,
   HelpCircle,
   Lightbulb,
+  LogIn,
   Mail,
   Quote,
   RefreshCw,
@@ -115,6 +116,9 @@ function renderHighlightedText(rawText, items, showHighlights, activeItemId, onS
 export function SplitWorkspace({
   brief,
   initialFilter = 'all',
+  isGuest = false,
+  onOpenAuth,
+  onForgetGuestBrief,
   onBack,
   onUpdateBrief,
   onDeleteBrief,
@@ -272,12 +276,14 @@ export function SplitWorkspace({
               </h1>
               <span
                 className={`text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full border ${
-                  brief.status === 'archived'
+                  isGuest
+                    ? 'bg-[var(--br-unclear-bg)] border-[var(--br-unclear-border)] text-[var(--br-unclear-text)]'
+                    : brief.status === 'archived'
                     ? 'bg-[var(--br-surface-soft)] border-[var(--br-border)] text-[var(--br-text-muted)]'
                     : 'bg-[var(--br-confirmed-bg)] border-[var(--br-confirmed-border)] text-[var(--br-confirmed-text)]'
                 }`}
               >
-                {brief.status}
+                {isGuest ? 'Temporary · Not Saved' : brief.status}
               </span>
             </div>
             <p className="text-xs sm:text-sm text-[var(--br-text-muted)] mt-0.5">
@@ -289,38 +295,60 @@ export function SplitWorkspace({
         </div>
 
         <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => {
-              const nextStatus = brief.status === 'archived' ? 'active' : 'archived';
-              onUpdateBrief?.(brief.id, { status: nextStatus });
-              onToast?.(
-                nextStatus === 'archived' ? 'Brief archived' : 'Brief restored to active',
-                'info'
-              );
-            }}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-semibold br-btn-secondary cursor-pointer"
-          >
-            {brief.status === 'archived' ? (
-              <>
-                <ArchiveRestore className="w-3.5 h-3.5" /> Restore
-              </>
-            ) : (
-              <>
-                <Archive className="w-3.5 h-3.5" /> Archive
-              </>
-            )}
-          </button>
+          {isGuest ? (
+            <>
+              <button
+                type="button"
+                onClick={onForgetGuestBrief}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-semibold br-btn-secondary cursor-pointer"
+                title="Clear this temporary analysis from memory"
+              >
+                <Trash2 className="w-3.5 h-3.5" /> Clear & Forget
+              </button>
+              <button
+                type="button"
+                onClick={() => onOpenAuth?.('signup')}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-semibold br-btn-secondary cursor-pointer"
+              >
+                <LogIn className="w-3.5 h-3.5 text-[var(--br-primary)]" /> Sign In to Save
+              </button>
+            </>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  const nextStatus = brief.status === 'archived' ? 'active' : 'archived';
+                  onUpdateBrief?.(brief.id, { status: nextStatus });
+                  onToast?.(
+                    nextStatus === 'archived' ? 'Brief archived' : 'Brief restored to active',
+                    'info'
+                  );
+                }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-semibold br-btn-secondary cursor-pointer"
+              >
+                {brief.status === 'archived' ? (
+                  <>
+                    <ArchiveRestore className="w-3.5 h-3.5" /> Restore
+                  </>
+                ) : (
+                  <>
+                    <Archive className="w-3.5 h-3.5" /> Archive
+                  </>
+                )}
+              </button>
 
-          <button
-            type="button"
-            onClick={() => onDeleteBrief?.(brief.id)}
-            className="p-2 rounded-full br-btn-secondary text-[var(--br-missing-badge)] hover:bg-[var(--br-missing-bg)] cursor-pointer"
-            title="Delete brief"
-            aria-label="Delete brief"
-          >
-            <Trash2 className="w-4 h-4" />
-          </button>
+              <button
+                type="button"
+                onClick={() => onDeleteBrief?.(brief.id)}
+                className="p-2 rounded-full br-btn-secondary text-[var(--br-missing-badge)] hover:bg-[var(--br-missing-bg)] cursor-pointer"
+                title="Delete brief"
+                aria-label="Delete brief"
+              >
+                <Trash2 className="w-4 h-4" />
+              </button>
+            </>
+          )}
 
           <button
             type="button"

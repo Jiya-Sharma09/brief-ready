@@ -7,10 +7,12 @@ import { DashboardHome } from './components/DashboardHome';
 import { NewBriefView } from './components/NewBriefView';
 import { SplitWorkspace } from './components/SplitWorkspace';
 import { HistoryView } from './components/HistoryView';
+import { GuestHistoryGate } from './components/GuestHistoryGate';
 import { SettingsView } from './components/SettingsView';
 import { ToastContainer } from './components/Toast';
 import {
   api,
+  GUEST_MAX_ANALYSES,
   loadSettings,
   loadStoredBriefs,
   loadStoredUser,
@@ -23,8 +25,18 @@ const THEME_KEY = 'briefready_dark_mode_v1';
 export default function App() {
   const [showSplash, setShowSplash] = useState(true);
   const [user, setUser] = useState(() => loadStoredUser());
+  const [isGuest, setIsGuest] = useState(false);
+  const [showAuthModal, setShowAuthModal] = useState(false);
+  const [authInitialTab, setAuthInitialTab] = useState('login');
   const [settings, setSettings] = useState(() => loadSettings());
+
+  // Logged-in persistent briefs
   const [briefs, setBriefs] = useState(() => loadStoredBriefs());
+
+  // Guest Mode ephemeral state — kept strictly in React memory (never persisted)
+  const [guestBrief, setGuestBrief] = useState(null);
+  const [guestAnalysesUsed, setGuestAnalysesUsed] = useState(0);
+
   const [activeView, setActiveView] = useState('home'); // home | new | workspace | history | saved | settings
   const [activeBriefId, setActiveBriefId] = useState(null);
   const [workspaceFilter, setWorkspaceFilter] = useState('all');
@@ -41,17 +53,19 @@ export default function App() {
     }
   });
 
+  const guestRemaining = Math.max(0, GUEST_MAX_ANALYSES - guestAnalysesUsed);
+
   useEffect(() => {
     document.documentElement.classList.toggle('dark', darkMode);
     localStorage.setItem(THEME_KEY, String(darkMode));
   }, [darkMode]);
 
   useEffect(() => {
-    if (!user) return;
+    if (!user || isGuest) return;
     api.listBriefs().then((list) => {
       if (Array.isArray(list)) setBriefs(list);
     });
-  }, [user, settings.mode]);
+  }, [user, isGuest, settings.mode]);
 
   const addToast = useCallback((message, type = 'info') => {
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
@@ -64,6 +78,36 @@ export default function App() {
   const dismissToast = useCallback((id) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
+
+  const handleOpenAuth = (tab = 'login') => {
+    setAuthInitialTab(tab);
+    setShowAuthModal(true);
+  };
+
+  const handleContinueAsGuest = () => {
+    setIsGuest(true);
+    setUser(null);
+    setShowAuthModal(false);
+    setGuestBrief(null);
+    setActiveView('home');
+    addToast(
+      `Entered Guest Mode — up to ${GUEST_MAX_ANALYSES} temporary analyses (no history saved).`,
+      'info'
+    );
+  };
+
+  const handleSwitchMode = () => {
+    const nextMode = settings.mode === 'live' ? 'demo' : 'live';
+    const next = { ...settings, mode: nextMode };
+    saveSettings(next);
+    setSettings(next);
+    addToast(
+      nextMode === 'live'
+        ? 'Switched to Live API (http://localhost:5000/api)'
+        : 'Switched to Local Demo Mode',
+      'info'
+    );
+  };
 
   const handleNavigate = (view) => {
     if (view === 'new') {
@@ -95,15 +139,34 @@ export default function App() {
   };
 
   const handleAnalyze = async (payload) => {
+    if (isGuest && guestRemaining <= 0) {
+      addToast('Guest limit reached. Sign in to continue!', 'error');
+      return;
+    }
+
     setAnalyzing(true);
     try {
-      const created = await api.analyzeBrief(payload);
-      setBriefs((prev) => [created, ...prev.filter((b) => b.id !== created.id)]);
-      setActiveBriefId(created.id);
-      setWorkspaceFilter('all');
-      setComposerDraft(null);
-      setActiveView('workspace');
-      addToast('Brief analyzed with zero assumptions!', 'success');
+      const created = await api.analyzeBrief(payload, { isGuest });
+      if (isGuest) {
+        // Ephemeral memory only — AI forgets previous brief and nothing is persisted
+        setGuestBrief(created);
+        setGuestAnalysesUsed((prev) => prev + 1);
+        setActiveBriefId(created.id);
+        setWorkspaceFilter('all');
+        setComposerDraft(null);
+        setActiveView('workspace');
+        addToast(
+          `Temporary analysis ready (${Math.max(0, guestRemaining - 1)}/${GUEST_MAX_ANALYSES} guest runs left).`,
+          'success'
+        );
+      } else {
+        setBriefs((prev) => [created, ...prev.filter((b) => b.id !== created.id)]);
+        setActiveBriefId(created.id);
+        setWorkspaceFilter('all');
+        setComposerDraft(null);
+        setActiveView('workspace');
+        addToast('Brief analyzed with zero assumptions!', 'success');
+      }
     } catch (err) {
       addToast(err.message || 'Analysis failed. Check backend connection in Settings.', 'error');
     } finally {
@@ -111,14 +174,26 @@ export default function App() {
     }
   };
 
+  const handleForgetGuestBrief = () => {
+    setGuestBrief(null);
+    setActiveBriefId(null);
+    setActiveView('new');
+    addToast('Temporary analysis cleared from memory.', 'info');
+  };
+
   const handleUpdateBrief = async (id, patch) => {
+    if (isGuest) {
+      setGuestBrief((prev) => (prev && prev.id === id ? { ...prev, ...patch } : prev));
+      return;
+    }
     setBriefs((prev) =>
       prev.map((b) => (b.id === id ? { ...b, ...patch, updatedAt: new Date().toISOString() } : b))
     );
-    await api.updateBrief(id, patch);
+    await api.updateBrief(id, patch, { isGuest: false });
   };
 
   const handleToggleArchive = async (id) => {
+    if (isGuest) return;
     const target = briefs.find((b) => b.id === id);
     if (!target) return;
     const nextStatus = target.status === 'archived' ? 'active' : 'archived';
@@ -130,8 +205,12 @@ export default function App() {
   };
 
   const handleDeleteBrief = async (id) => {
+    if (isGuest) {
+      handleForgetGuestBrief();
+      return;
+    }
     const target = briefs.find((b) => b.id === id);
-    const next = await api.deleteBrief(id);
+    const next = await api.deleteBrief(id, { isGuest: false });
     setBriefs(next);
     if (activeBriefId === id) {
       setActiveBriefId(null);
@@ -155,6 +234,9 @@ export default function App() {
   const handleLogout = () => {
     api.logout();
     setUser(null);
+    setIsGuest(false);
+    setGuestBrief(null);
+    setShowAuthModal(false);
     setActiveView('home');
     setActiveBriefId(null);
     addToast('Signed out cleanly.', 'info');
@@ -162,23 +244,36 @@ export default function App() {
 
   const handleSearchChange = (value) => {
     setSearchQuery(value);
-    if (value.trim() && activeView !== 'history' && activeView !== 'saved') {
+    if (!isGuest && value.trim() && activeView !== 'history' && activeView !== 'saved') {
       setActiveView('history');
     }
   };
 
-  const activeBrief = briefs.find((b) => b.id === activeBriefId) || null;
+  const activeBrief = isGuest
+    ? guestBrief
+    : briefs.find((b) => b.id === activeBriefId) || null;
+
+  const visibleBriefs = isGuest ? (guestBrief ? [guestBrief] : []) : briefs;
+  const shouldShowAuthScreen = (!user && !isGuest) || showAuthModal;
 
   return (
     <div className="h-screen w-screen overflow-hidden flex flex-col bg-[var(--br-bg)] text-[var(--br-text)]">
       {showSplash && <SplashScreen onComplete={() => setShowSplash(false)} />}
 
-      {!user ? (
+      {shouldShowAuthScreen ? (
         <div className="flex-1 overflow-y-auto">
           <AuthScreen
+            initialTab={authInitialTab}
             settings={settings}
+            isReturningFromGuest={isGuest && showAuthModal}
+            onBackToApp={() => setShowAuthModal(false)}
+            onSwitchMode={handleSwitchMode}
+            onContinueAsGuest={handleContinueAsGuest}
             onAuthenticated={(authedUser) => {
               setUser(authedUser);
+              setIsGuest(false);
+              setGuestBrief(null);
+              setShowAuthModal(false);
               setActiveView('home');
             }}
             onToast={addToast}
@@ -189,11 +284,15 @@ export default function App() {
           <Sidebar
             activeView={activeView}
             onNavigate={handleNavigate}
-            briefs={briefs}
+            briefs={visibleBriefs}
             activeBriefId={activeBriefId}
             onSelectBrief={handleSelectBrief}
             onDeleteBrief={handleDeleteBrief}
             user={user}
+            isGuest={isGuest}
+            guestRemaining={guestRemaining}
+            guestMax={GUEST_MAX_ANALYSES}
+            onOpenAuth={handleOpenAuth}
             onLogout={handleLogout}
             mobileOpen={mobileMenuOpen}
             onCloseMobile={() => setMobileMenuOpen(false)}
@@ -207,6 +306,10 @@ export default function App() {
               darkMode={darkMode}
               onToggleDarkMode={() => setDarkMode((v) => !v)}
               user={user}
+              isGuest={isGuest}
+              guestRemaining={guestRemaining}
+              guestMax={GUEST_MAX_ANALYSES}
+              onOpenAuth={handleOpenAuth}
               apiMode={settings.mode}
               onReplaySplash={() => setShowSplash(true)}
               onToast={addToast}
@@ -216,7 +319,11 @@ export default function App() {
               <div className="max-w-7xl mx-auto pb-8">
                 {activeView === 'home' && (
                   <DashboardHome
-                    briefs={briefs}
+                    briefs={visibleBriefs}
+                    isGuest={isGuest}
+                    guestRemaining={guestRemaining}
+                    guestMax={GUEST_MAX_ANALYSES}
+                    onOpenAuth={handleOpenAuth}
                     onNavigate={handleNavigate}
                     onSelectBrief={handleSelectBrief}
                     onLoadSample={handleLoadSample}
@@ -229,6 +336,10 @@ export default function App() {
                     initialDraft={composerDraft}
                     defaultTone={settings.defaultTone}
                     defaultLength={settings.defaultLength}
+                    isGuest={isGuest}
+                    guestRemaining={guestRemaining}
+                    guestMax={GUEST_MAX_ANALYSES}
+                    onOpenAuth={handleOpenAuth}
                     onAnalyze={handleAnalyze}
                     analyzing={analyzing}
                     onToast={addToast}
@@ -239,6 +350,9 @@ export default function App() {
                   <SplitWorkspace
                     brief={activeBrief}
                     initialFilter={workspaceFilter}
+                    isGuest={isGuest}
+                    onOpenAuth={handleOpenAuth}
+                    onForgetGuestBrief={handleForgetGuestBrief}
                     onBack={() => setActiveView('home')}
                     onUpdateBrief={handleUpdateBrief}
                     onDeleteBrief={handleDeleteBrief}
@@ -246,21 +360,32 @@ export default function App() {
                   />
                 )}
 
-                {(activeView === 'history' || activeView === 'saved') && (
-                  <HistoryView
-                    briefs={briefs}
-                    mode={activeView}
-                    searchQuery={searchQuery}
-                    onSelectBrief={handleSelectBrief}
-                    onToggleArchive={handleToggleArchive}
-                    onDeleteBrief={handleDeleteBrief}
-                    onNewBrief={() => handleNavigate('new')}
-                  />
-                )}
+                {(activeView === 'history' || activeView === 'saved') &&
+                  (isGuest ? (
+                    <GuestHistoryGate
+                      mode={activeView}
+                      remaining={guestRemaining}
+                      max={GUEST_MAX_ANALYSES}
+                      onOpenAuth={handleOpenAuth}
+                      onNewBrief={() => handleNavigate('new')}
+                    />
+                  ) : (
+                    <HistoryView
+                      briefs={briefs}
+                      mode={activeView}
+                      searchQuery={searchQuery}
+                      onSelectBrief={handleSelectBrief}
+                      onToggleArchive={handleToggleArchive}
+                      onDeleteBrief={handleDeleteBrief}
+                      onNewBrief={() => handleNavigate('new')}
+                    />
+                  ))}
 
                 {activeView === 'settings' && (
                   <SettingsView
                     user={user}
+                    isGuest={isGuest}
+                    onOpenAuth={handleOpenAuth}
                     settings={settings}
                     onSaveSettings={handleSaveSettings}
                     darkMode={darkMode}
