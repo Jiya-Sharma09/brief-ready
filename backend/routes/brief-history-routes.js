@@ -7,7 +7,8 @@ const authenticateUser = require('../middleware/auth-middleware');
 const {
     createBrief,
     getBriefHistory,
-    getBriefById
+    getBriefById,
+        updateBrief
 } = require('../controller/brief-history-controller');
 
 // Save a new brief
@@ -18,5 +19,8 @@ router.get('/', authenticateUser, getBriefHistory);
 
 // Retrieve a particular brief
 router.get('/:id', authenticateUser, getBriefById);
+
+// Update an existing brief
+router.patch('/:id', authenticateUser, updateBrief);
 
 module.exports = router;
