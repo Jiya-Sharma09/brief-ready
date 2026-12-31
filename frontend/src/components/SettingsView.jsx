@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import {
   CheckCircle2,
-  LogIn,
   Moon,
   RotateCcw,
   Save,
@@ -9,14 +8,11 @@ import {
   Sparkles,
   Sun,
   User,
-  UserRound,
 } from 'lucide-react';
 import { LENGTH_OPTIONS, TONE_MODES } from '../data/seedData';
 
 export function SettingsView({
   user,
-  isGuest = false,
-  onOpenAuth,
   settings,
   onSaveSettings,
   darkMode,
@@ -53,51 +49,24 @@ export function SettingsView({
       </div>
 
       {/* Account Card */}
-      <div className="rounded-[24px] p-5 sm:p-6 br-card flex flex-wrap items-center justify-between gap-4">
-        {isGuest ? (
-          <>
-            <div className="flex items-center gap-4">
-              <div className="w-12 h-12 rounded-2xl flex items-center justify-center bg-[var(--br-surface-soft)] text-[var(--br-primary)]">
-                <UserRound className="w-6 h-6" />
-              </div>
-              <div>
-                <p className="font-display text-base font-bold text-[var(--br-text)]">
-                  Guest Session
-                </p>
-                <p className="text-xs text-[var(--br-text-muted)] mt-0.5">
-                  Temporary workspace · History is not saved
-                </p>
-              </div>
+      <div className="rounded-[24px] p-5 sm:p-6 br-card flex items-center justify-between gap-4">
+        <div className="flex items-center gap-4">
+          <div className="w-12 h-12 rounded-2xl flex items-center justify-center bg-[var(--br-primary)] text-[#fffaf4] dark:text-[#211913] text-lg font-bold">
+            {(user?.name || 'U').charAt(0).toUpperCase()}
+          </div>
+          <div>
+            <div className="flex items-center gap-2">
+              <p className="font-display text-base font-bold text-[var(--br-text)]">
+                {user?.name || 'Freelance Developer'}
+              </p>
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-[var(--br-confirmed-bg)] text-[var(--br-confirmed-text)] border border-[var(--br-confirmed-border)]">
+                <CheckCircle2 className="w-3 h-3" /> Verified
+              </span>
             </div>
-            <button
-              type="button"
-              onClick={() => onOpenAuth?.('signup')}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-semibold br-btn-primary cursor-pointer"
-            >
-              <LogIn className="w-3.5 h-3.5" /> Sign In / Create Account
-            </button>
-          </>
-        ) : (
-          <>
-            <div className="flex items-center gap-4">
-              <div className="w-12 h-12 rounded-2xl flex items-center justify-center bg-[var(--br-primary)] text-[#fffaf4] dark:text-[#211913] text-lg font-bold">
-                {(user?.username || user?.name || 'U').charAt(0).toUpperCase()}
-              </div>
-              <div>
-                <div className="flex items-center gap-2">
-                  <p className="font-display text-base font-bold text-[var(--br-text)]">
-                    {user?.username || user?.name || 'Freelance Developer'}
-                  </p>
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-[var(--br-confirmed-bg)] text-[var(--br-confirmed-text)] border border-[var(--br-confirmed-border)]">
-                    <CheckCircle2 className="w-3 h-3" /> Signed In
-                  </span>
-                </div>
-                <p className="text-xs text-[var(--br-text-muted)] mt-0.5">{user?.email}</p>
-              </div>
-            </div>
-            <User className="w-5 h-5 text-[var(--br-text-muted)] hidden sm:block" />
-          </>
-        )}
+            <p className="text-xs text-[var(--br-text-muted)] mt-0.5">{user?.email}</p>
+          </div>
+        </div>
+        <User className="w-5 h-5 text-[var(--br-text-muted)] hidden sm:block" />
       </div>
 
       {/* Backend & Defaults Form */}
@@ -156,7 +125,7 @@ export function SettingsView({
             type="text"
             value={apiUrl}
             onChange={(e) => setApiUrl(e.target.value)}
-            placeholder="https://brief-ready-rl53.onrender.com/api"
+            placeholder="/api or http://localhost:5000/api"
             className="w-full rounded-2xl px-4 py-2.5 text-sm br-input font-mono-code"
           />
         </div>
@@ -242,7 +211,7 @@ export function SettingsView({
           <div>
             <p className="text-sm font-bold text-[var(--br-text)]">Splash Screen & Sample Data</p>
             <p className="text-xs text-[var(--br-text-muted)]">
-              Replay the BriefReady intro splash screen{!isGuest ? ' or restore starter demo briefs.' : '.'}
+              Replay the BriefReady intro splash screen or restore starter demo briefs.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -253,15 +222,13 @@ export function SettingsView({
             >
               <Sparkles className="w-3.5 h-3.5 text-[var(--br-primary)]" /> Replay Splash
             </button>
-            {!isGuest && (
-              <button
-                type="button"
-                onClick={onResetDemoData}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-semibold br-btn-secondary cursor-pointer"
-              >
-                <RotateCcw className="w-3.5 h-3.5" /> Reset Samples
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={onResetDemoData}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-semibold br-btn-secondary cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5" /> Reset Samples
+            </button>
           </div>
         </div>
       </div>
