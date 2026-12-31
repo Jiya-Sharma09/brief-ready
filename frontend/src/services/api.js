@@ -147,17 +147,33 @@ function normalizePillarEntry(entry, pillar, index, defaultCategory) {
   }
 
   const obj = entry && typeof entry === 'object' ? entry : {};
-  const citation =
+
+  // Match exact backend Gemini schema:
+  // - requirements: { id, title, category, status: 'confirmed'|'unclear', description, evidence: { quote } }
+  // - ambiguities:  { phrase, explanation, question }
+  // - missingDecisions: { decision, importance, explanation }
+  const resolvedPillar =
+    pillar === 'confirmed' && obj.status === 'unclear' ? 'unclear' : pillar;
+
+  const rawEvidence = obj.evidence;
+  const citationCandidate =
     obj.citation ??
     obj.quote ??
     obj.exactQuote ??
     obj.sourceQuote ??
+    (rawEvidence && typeof rawEvidence === 'object' ? rawEvidence.quote : rawEvidence) ??
     obj.phrase ??
     obj.sourceText ??
-    obj.evidence ??
     null;
+
+  const phraseLabel =
+    typeof obj.phrase === 'string' && obj.phrase.trim()
+      ? `Clarify "${obj.phrase.trim()}"`
+      : null;
+
   const title =
     obj.title ||
+    obj.decision ||
     obj.requirement ||
     obj.item ||
     obj.topic ||
@@ -165,7 +181,9 @@ function normalizePillarEntry(entry, pillar, index, defaultCategory) {
     obj.issue ||
     obj.summary ||
     obj.text ||
+    phraseLabel ||
     `${defaultCategory} #${index + 1}`;
+
   const detail =
     obj.detail ||
     obj.description ||
@@ -174,17 +192,23 @@ function normalizePillarEntry(entry, pillar, index, defaultCategory) {
     obj.impact ||
     obj.whyItMatters ||
     obj.note ||
-    (pillar === 'confirmed'
+    (resolvedPillar === 'confirmed'
       ? 'Explicitly stated in the original client request.'
-      : pillar === 'unclear'
+      : resolvedPillar === 'unclear'
       ? 'Ambiguous wording requires clarification before scoping.'
       : 'Missing critical detail not mentioned in the client request.');
+
+  const cleanDecision = String(title)
+    .replace(/\s+(?:not specified|not stated|not defined|not mentioned|missing|unknown|undefined|unclear)\.?$/i, '')
+    .trim();
   const question =
     obj.question ||
     obj.clarification ||
     obj.clarifyingQuestion ||
     obj.suggestedQuestion ||
-    (pillar === 'confirmed' ? undefined : `Could you clarify "${title}"?`);
+    (resolvedPillar === 'confirmed'
+      ? undefined
+      : `Could you confirm ${cleanDecision.charAt(0).toLowerCase()}${cleanDecision.slice(1)}?`);
 
   const GENERIC_LABELS = new Set([
     'missing decision',
@@ -226,12 +250,16 @@ function normalizePillarEntry(entry, pillar, index, defaultCategory) {
     : String(rawCategory);
 
   return {
-    id: obj.id || `${pillar[0]}-${index + 1}`,
-    pillar,
+    id: obj.id || `${resolvedPillar[0]}-${index + 1}`,
+    pillar: resolvedPillar,
     category: specificCategory,
     title: String(title),
-    citation: typeof citation === 'string' && citation.trim() ? citation.trim() : null,
+    citation:
+      typeof citationCandidate === 'string' && citationCandidate.trim()
+        ? citationCandidate.trim()
+        : null,
     detail: String(detail),
+    ...(obj.importance ? { importance: obj.importance } : {}),
     ...(question ? { question: String(question) } : {}),
   };
 }
@@ -243,28 +271,32 @@ export function buildAnalysisPayload(brief) {
   const items = Array.isArray(brief?.items) ? brief.items : [];
   const requirements = items
     .filter((i) => i.pillar === 'confirmed')
-    .map((i) => ({
+    .map((i, idx) => ({
+      id: i.id || `req-${idx + 1}`,
       title: i.title,
       category: i.category,
+      status: 'confirmed',
+      description: i.detail,
+      evidence: { quote: i.citation || '' },
       citation: i.citation || null,
-      detail: i.detail,
     }));
   const ambiguities = items
     .filter((i) => i.pillar === 'unclear')
     .map((i) => ({
+      phrase: i.citation || i.title,
       title: i.title,
       category: i.category,
-      citation: i.citation || null,
-      detail: i.detail,
-      ...(i.question ? { question: i.question } : {}),
+      explanation: i.detail,
+      question: i.question || `Could you clarify "${i.title}"?`,
     }));
   const missingDecisions = items
     .filter((i) => i.pillar === 'missing')
     .map((i) => ({
+      decision: i.title,
       title: i.title,
       category: i.category,
-      citation: i.citation || null,
-      detail: i.detail,
+      importance: i.importance || 'high',
+      explanation: i.detail,
       ...(i.question ? { question: i.question } : {}),
     }));
 

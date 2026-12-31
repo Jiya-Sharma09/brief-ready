@@ -301,10 +301,11 @@ export function getSpecificItemLabel(item) {
   if (/\b(scope|mvp|phase|priority|optional|nice to have)\b/i.test(source)) return 'MVP Scope';
 
   const cleanTitle = String(item?.title || '').trim();
-  if (cleanTitle) {
+  const isPlaceholder = /^(missing decision|ambiguity|requirement)\s*#?\d*$/i.test(cleanTitle);
+  if (cleanTitle && !isPlaceholder) {
     return cleanTitle.length > 32 ? `${cleanTitle.slice(0, 32).replace(/\s+\S*$/, '')}…` : cleanTitle;
   }
-  return item?.pillar === 'missing' ? 'Open Requirement' : 'Clarification';
+  return item?.pillar === 'missing' ? 'Additional Project Detail' : 'Scope Clarification';
 }
 
 export function generateEmailDraft(brief, { tone = 'professional', length = 'standard', includedIds } = {}) {
@@ -338,7 +339,9 @@ export function generateEmailDraft(brief, { tone = 'professional', length = 'sta
     openItems.length > 0
       ? openItems.map((item, idx) => {
           const label = getSpecificItemLabel(item);
-          const cleanTitle = String(item.title || '').trim();
+          const rawTitle = String(item.title || '').trim();
+          const isPlaceholderTitle = /^(missing decision|ambiguity|requirement)\s*#?\d*$/i.test(rawTitle);
+          const cleanTitle = isPlaceholderTitle ? '' : rawTitle;
           const cleanedTopic = cleanTitle
             .replace(/\s+(?:not specified|not stated|not defined|not mentioned|missing|unknown|undefined|unclear)\.?$/i, '')
             .replace(/^(?:missing|no|undefined|unfixed|unspecified|explicit)\s+/i, '')
@@ -346,13 +349,16 @@ export function generateEmailDraft(brief, { tone = 'professional', length = 'sta
           const topicPhrase = cleanedTopic
             ? `${cleanedTopic.charAt(0).toLowerCase()}${cleanedTopic.slice(1)}`
             : label.toLowerCase();
+          const rawQ = String(item.question || '').trim();
           const hasUsefulQuestion =
-            item.question &&
-            !/^Could you clarify details around /i.test(item.question.trim());
+            rawQ &&
+            !/^Could you clarify details around /i.test(rawQ) &&
+            !/missing decision\s*#\d+/i.test(rawQ) &&
+            !/ambiguity\s*#\d+/i.test(rawQ);
           const baseQ = hasUsefulQuestion
-            ? item.question.trim()
+            ? rawQ
             : item.pillar === 'missing'
-            ? `Could you confirm the ${topicPhrase}?`
+            ? `Could you confirm ${topicPhrase}?`
             : `Could you clarify what you have in mind for ${topicPhrase}?`;
 
           if (length === 'short') {
