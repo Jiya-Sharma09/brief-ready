@@ -8,8 +8,6 @@ import {
   FileText,
   HelpCircle,
   Lightbulb,
-  Lock,
-  LogIn,
   Sparkles,
   Upload,
   XCircle,
@@ -33,10 +31,6 @@ function formatRelativeDate(iso) {
 
 export function DashboardHome({
   briefs,
-  isGuest = false,
-  guestRemaining = 0,
-  guestMax = 5,
-  onOpenAuth,
   onNavigate,
   onSelectBrief,
   onLoadSample,
@@ -328,54 +322,22 @@ export function DashboardHome({
           </div>
         </div>
 
-        {/* Recent Briefs card (hidden behind guest prompt in Guest Mode) */}
+        {/* Recent Briefs card */}
         <div className="xl:col-span-4 rounded-[26px] p-5 br-card flex flex-col">
           <div className="flex items-center justify-between mb-4">
             <h2 className="font-display text-base font-bold text-[var(--br-text)]">
-              {isGuest ? 'Guest Mode' : 'Recent Briefs'}
+              Recent Briefs
             </h2>
-            {!isGuest && (
-              <button
-                type="button"
-                onClick={() => onNavigate('history')}
-                className="text-xs font-semibold text-[var(--br-primary)] hover:underline inline-flex items-center gap-1 cursor-pointer"
-              >
-                See all <ArrowRight className="w-3 h-3" />
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={() => onNavigate('history')}
+              className="text-xs font-semibold text-[var(--br-primary)] hover:underline inline-flex items-center gap-1 cursor-pointer"
+            >
+              See all <ArrowRight className="w-3 h-3" />
+            </button>
           </div>
 
-          {isGuest ? (
-            <div className="flex-1 flex flex-col justify-between gap-4 rounded-2xl p-4 bg-[var(--br-bg-elevated)] border border-[var(--br-border)]">
-              <div className="space-y-2.5">
-                <div className="w-10 h-10 rounded-xl flex items-center justify-center bg-[var(--br-primary-soft)] text-[var(--br-primary)]">
-                  <Lock className="w-5 h-5" />
-                </div>
-                <p className="font-display text-sm font-bold text-[var(--br-text)]">
-                  Temporary Session Active
-                </p>
-                <p className="text-xs text-[var(--br-text-secondary)] leading-relaxed">
-                  You have <strong>{guestRemaining} of {guestMax}</strong> analyses left in this session. Nothing is stored — history is forgotten once you leave.
-                </p>
-              </div>
-              <div className="space-y-2">
-                <button
-                  type="button"
-                  onClick={() => onOpenAuth?.('signup')}
-                  className="w-full inline-flex items-center justify-center gap-2 rounded-full py-2.5 px-4 text-xs font-semibold br-btn-primary cursor-pointer"
-                >
-                  <LogIn className="w-3.5 h-3.5" /> Create Free Account
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onOpenAuth?.('login')}
-                  className="w-full rounded-full py-2 px-4 text-xs font-semibold br-btn-secondary cursor-pointer"
-                >
-                  Already have an account? Sign In
-                </button>
-              </div>
-            </div>
-          ) : briefs.length === 0 ? (
+          {briefs.length === 0 ? (
             <div className="flex-1 flex flex-col items-center justify-center text-center py-8">
               <FileText className="w-8 h-8 text-[var(--br-text-muted)] mb-2" />
               <p className="text-xs text-[var(--br-text-muted)]">No analyzed briefs yet.</p>

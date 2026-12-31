@@ -1,83 +1,55 @@
 import { SEED_BRIEFS } from '../data/seedData';
-import { analyzeBriefLocally, countPillars, deriveTitle, generateEmailDraft } from './mockEngine';
+import { analyzeBriefLocally, generateEmailDraft } from './mockEngine';
 
-export const DEPLOYED_API_URL = 'https://brief-ready-rl53.onrender.com/api';
-
-export const AUTH_STORAGE_KEYS = {
-  token: 'briefready_token',
-  user: 'briefready_user',
+const STORAGE_KEYS = {
   briefs: 'briefready_briefs_v1',
+  user: 'briefready_user_v1',
+  token: 'briefready_token_v1',
   settings: 'briefready_settings_v1',
+  mode: 'briefready_api_mode_v1',
 };
-
-export const GUEST_MAX_ANALYSES = 5;
 
 export const DEFAULT_SETTINGS = {
-  apiUrl: import.meta.env.VITE_API_URL || DEPLOYED_API_URL,
+  apiUrl: import.meta.env.VITE_API_URL || '/api',
   defaultTone: 'professional',
   defaultLength: 'standard',
-  mode: 'live', // 'live' (deployed Render backend) | 'demo' (local mock)
+  mode: 'demo', // 'demo' | 'live'
 };
-
-const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-export function isUuid(value) {
-  return typeof value === 'string' && UUID_REGEX.test(value.trim());
-}
-
-export function getStoredToken() {
-  try {
-    return localStorage.getItem(AUTH_STORAGE_KEYS.token);
-  } catch {
-    return null;
-  }
-}
 
 export function loadSettings() {
   try {
-    const raw = localStorage.getItem(AUTH_STORAGE_KEYS.settings);
-    if (!raw) return DEFAULT_SETTINGS;
-    const parsed = JSON.parse(raw);
-    return { ...DEFAULT_SETTINGS, ...parsed };
+    const raw = localStorage.getItem(STORAGE_KEYS.settings);
+    return raw ? { ...DEFAULT_SETTINGS, ...JSON.parse(raw) } : DEFAULT_SETTINGS;
   } catch {
     return DEFAULT_SETTINGS;
   }
 }
 
 export function saveSettings(next) {
-  localStorage.setItem(AUTH_STORAGE_KEYS.settings, JSON.stringify(next));
+  localStorage.setItem(STORAGE_KEYS.settings, JSON.stringify(next));
 }
 
 export function loadStoredUser() {
   try {
-    const token = getStoredToken();
-    const raw = localStorage.getItem(AUTH_STORAGE_KEYS.user);
-    if (!token || !raw) return null;
-    const parsed = JSON.parse(raw);
-    return parsed && typeof parsed === 'object' ? parsed : null;
+    const raw = localStorage.getItem(STORAGE_KEYS.user);
+    return raw ? JSON.parse(raw) : null;
   } catch {
     return null;
   }
 }
 
-export function saveStoredSession(user, token) {
-  if (user) {
-    localStorage.setItem(AUTH_STORAGE_KEYS.user, JSON.stringify(user));
-  } else {
-    localStorage.removeItem(AUTH_STORAGE_KEYS.user);
-  }
-  if (token) {
-    localStorage.setItem(AUTH_STORAGE_KEYS.token, token);
-  } else {
-    localStorage.removeItem(AUTH_STORAGE_KEYS.token);
-  }
+export function saveStoredUser(user, token) {
+  if (user) localStorage.setItem(STORAGE_KEYS.user, JSON.stringify(user));
+  else localStorage.removeItem(STORAGE_KEYS.user);
+  if (token) localStorage.setItem(STORAGE_KEYS.token, token);
+  else localStorage.removeItem(STORAGE_KEYS.token);
 }
 
 export function loadStoredBriefs() {
   try {
-    const raw = localStorage.getItem(AUTH_STORAGE_KEYS.briefs);
+    const raw = localStorage.getItem(STORAGE_KEYS.briefs);
     if (!raw) {
-      localStorage.setItem(AUTH_STORAGE_KEYS.briefs, JSON.stringify(SEED_BRIEFS));
+      localStorage.setItem(STORAGE_KEYS.briefs, JSON.stringify(SEED_BRIEFS));
       return SEED_BRIEFS;
     }
     const parsed = JSON.parse(raw);
@@ -88,48 +60,29 @@ export function loadStoredBriefs() {
 }
 
 export function saveStoredBriefs(briefs) {
-  localStorage.setItem(AUTH_STORAGE_KEYS.briefs, JSON.stringify(briefs));
+  localStorage.setItem(STORAGE_KEYS.briefs, JSON.stringify(briefs));
 }
 
 export function resetDemoBriefs() {
-  localStorage.setItem(AUTH_STORAGE_KEYS.briefs, JSON.stringify(SEED_BRIEFS));
+  localStorage.setItem(STORAGE_KEYS.briefs, JSON.stringify(SEED_BRIEFS));
   return SEED_BRIEFS;
 }
 
 async function request(path, options = {}) {
   const settings = loadSettings();
-  const token = getStoredToken();
-  const baseUrl = (settings.apiUrl || DEPLOYED_API_URL).replace(/\/$/, '');
-  const url = `${baseUrl}${path}`;
-
-  let res;
-  try {
-    res = await fetch(url, {
-      ...options,
-      headers: {
-        'Content-Type': 'application/json',
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        ...(options.headers || {}),
-      },
-    });
-  } catch {
-    const netErr = new Error(
-      `Cannot reach backend (${baseUrl}). Check your connection or switch to Demo Mode.`
-    );
-    netErr.status = 0;
-    throw netErr;
-  }
-
+  const token = localStorage.getItem(STORAGE_KEYS.token);
+  const url = `${settings.apiUrl.replace(/\/$/, '')}${path}`;
+  const res = await fetch(url, {
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(options.headers || {}),
+    },
+    ...options,
+  });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    const message =
-      res.status === 429
-        ? data.message || 'Too many requests. Please wait a few seconds before trying again.'
-        : data.message || data.error || `Request failed (${res.status})`;
-    const err = new Error(message);
-    err.status = res.status;
-    err.data = data;
-    throw err;
+    throw new Error(data.message || data.error || `Request failed (${res.status})`);
   }
   return data;
 }
@@ -432,39 +385,6 @@ function normalizeAiAnalysisResponse(payload, { rawText, title, clientName, tone
 }
 
 export const api = {
-  /**
-   * POST /api/auth/register
-   * Request body: { username, email, password }
-   * Success (201): { message, user: { id, username } } — NO JWT returned.
-   */
-  async register({ username, email, password }) {
-    const settings = loadSettings();
-    if (settings.mode === 'live') {
-      return request('/auth/register', {
-        method: 'POST',
-        body: JSON.stringify({ username, email, password }),
-      });
-    }
-    await new Promise((r) => setTimeout(r, 450));
-    if (!username || !email || !password) {
-      const err = new Error('Please provide username, email, and password');
-      err.status = 400;
-      throw err;
-    }
-    return {
-      message: 'User registered successfully',
-      user: {
-        id: `demo-${Date.now()}`,
-        username,
-      },
-    };
-  },
-
-  /**
-   * POST /api/auth/login
-   * Request body: { email, password }
-   * Success (200): { message, user: { id, username, email }, token }
-   */
   async login({ email, password }) {
     const settings = loadSettings();
     if (settings.mode === 'live') {
@@ -472,27 +392,57 @@ export const api = {
         method: 'POST',
         body: JSON.stringify({ email, password }),
       });
-      if (data.token) {
-        saveStoredSession(data.user, data.token);
-      }
+      saveStoredUser(data.user, data.token);
       return data.user;
     }
     await new Promise((r) => setTimeout(r, 450));
-    const derivedUsername = email
-      .split('@')[0]
-      .replace(/[^a-zA-Z0-9_.-]+/g, '_')
-      .toLowerCase();
+    const name = email.split('@')[0].replace(/[._-]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+    const user = { id: 'demo-user', name: name || 'Priya Nair', email, verified: true, role: 'Freelance Full-Stack Engineer' };
+    saveStoredUser(user, 'demo-jwt-token');
+    return user;
+  },
+
+  async register({ name, email, password }) {
+    const settings = loadSettings();
+    if (settings.mode === 'live') {
+      return request('/auth/register', {
+        method: 'POST',
+        body: JSON.stringify({ name, email, password }),
+      });
+    }
+    await new Promise((r) => setTimeout(r, 550));
+    return {
+      pendingVerification: true,
+      email,
+      name,
+      message: 'Verification email sent via Resend (simulated in demo mode).',
+    };
+  },
+
+  async verifyEmail({ email, name }) {
+    const settings = loadSettings();
+    if (settings.mode === 'live') {
+      const data = await request('/auth/verify-email', {
+        method: 'POST',
+        body: JSON.stringify({ email }),
+      });
+      saveStoredUser(data.user, data.token);
+      return data.user;
+    }
+    await new Promise((r) => setTimeout(r, 400));
     const user = {
       id: 'demo-user',
-      username: derivedUsername || 'briefready_dev',
+      name: name || email.split('@')[0],
       email,
+      verified: true,
+      role: 'Freelance Software Engineer',
     };
-    saveStoredSession(user, 'demo-jwt-token');
+    saveStoredUser(user, 'demo-jwt-token');
     return user;
   },
 
   logout() {
-    saveStoredSession(null, null);
+    saveStoredUser(null, null);
   },
 
   async listBriefs() {
@@ -529,189 +479,46 @@ export const api = {
     return localBriefs;
   },
 
-  /**
-   * GET /api/briefs/:id (JWT required)
-   */
-  async getBriefById(id) {
+  async analyzeBrief({ rawText, title, clientName, tone, length }) {
     const settings = loadSettings();
-    if (settings.mode === 'live' && getStoredToken() && isUuid(id)) {
-      const res = await request(`/briefs/${id}`);
-      return normalizeSavedBrief(res);
-    }
-    return loadStoredBriefs().find((b) => b.id === id) || null;
-  },
-
-  /**
-   * POST /api/ai/analyze (public endpoint — NEVER auto-saves!)
-   * Returns an unsaved analysis object; user must explicitly click "Save Brief".
-   */
-  async analyzeBrief({ rawText, title, clientName, tone, length }, { isGuest = false } = {}) {
-    const settings = loadSettings();
-
     if (settings.mode === 'live') {
-      const requestBody = {
-        projectTitle: (title || '').trim() || deriveTitle(rawText),
-        clientName: (clientName || '').trim() || 'Client',
-        requestText: rawText.trim(),
-        preferences: {
-          tone: tone || 'professional',
-          length: length || 'standard',
-        },
-      };
-
-      const res = await request('/ai/analyze', {
+      const data = await request('/briefs/analyze', {
         method: 'POST',
-        body: JSON.stringify(requestBody),
+        body: JSON.stringify({ rawText, title, clientName, tone, length }),
       });
-
-      return normalizeAiAnalysisResponse(
-        res,
-        { rawText, title: requestBody.projectTitle, clientName: requestBody.clientName, tone, length },
-        isGuest
-      );
+      return data.brief || data;
     }
-
-    // Demo Mode (local zero-assumption engine — also does NOT auto-save!)
-    await new Promise((r) => setTimeout(r, isGuest ? 900 : 1100));
+    await new Promise((r) => setTimeout(r, 1250));
     const brief = analyzeBriefLocally({ rawText, title, clientName, tone, length });
-    return {
-      ...brief,
-      id: isGuest ? `guest-${Date.now()}` : `draft-${Date.now()}`,
-      isSaved: false,
-      ...(isGuest ? { ephemeral: true } : {}),
-    };
+    const existing = loadStoredBriefs();
+    saveStoredBriefs([brief, ...existing]);
+    return brief;
   },
 
-  /**
-   * Explicit Save Brief action (separate from Analyze).
-   * Calls POST /api/briefs with JWT when in Live Mode; falls back to localStorage
-   * in Demo Mode or if POST /api/briefs is not deployed yet.
-   */
-  async saveBrief(brief, { draftEmail } = {}) {
+  async updateBrief(id, patch) {
     const settings = loadSettings();
-    const emailToSave =
-      typeof draftEmail === 'string' && draftEmail.trim()
-        ? draftEmail
-        : typeof brief.draftEmail === 'string' && brief.draftEmail.trim()
-        ? brief.draftEmail
-        : null;
-
-    if (settings.mode === 'live' && getStoredToken()) {
-      const payload = {
-        projectTitle: (brief.title || '').trim() || deriveTitle(brief.rawText || ''),
-        clientName: (brief.clientName || '').trim() || null,
-        originalRequest: (brief.rawText || '').trim(),
-        analysis: buildAnalysisPayload(brief),
-        draftEmail: emailToSave,
-      };
+    if (settings.mode === 'live') {
       try {
-        const res = await request('/briefs', {
-          method: 'POST',
-          body: JSON.stringify(payload),
-        });
-        const saved = { ...normalizeSavedBrief(res), isSaved: true };
-        const existing = loadStoredBriefs();
-        saveStoredBriefs([saved, ...existing.filter((b) => b.id !== saved.id)]);
-        return saved;
-      } catch (err) {
-        // Surface real auth/validation/server errors; fall back locally only if route doesn't exist (404)
-        if (err.status && err.status !== 404) {
-          throw err;
-        }
-      }
-    }
-
-    const now = new Date().toISOString();
-    const saved = {
-      ...brief,
-      id: brief.id && !brief.id.startsWith('draft-') ? brief.id : `brief-${Date.now()}`,
-      draftEmail: emailToSave,
-      status: brief.status || 'active',
-      createdAt: brief.createdAt || now,
-      updatedAt: now,
-      isSaved: true,
-    };
-    const existing = loadStoredBriefs();
-    saveStoredBriefs([saved, ...existing.filter((b) => b.id !== saved.id)]);
-    return saved;
-  },
-
-  /**
-   * PATCH /api/briefs/:id (JWT required — authenticated users only)
-   * Accepts exact backend contract fields:
-   *   { projectTitle?, clientName?, originalRequest?, analysis?, draftEmail? }
-   * Returns updated normalized brief from response.data without triggering Gemini.
-   */
-  async updateBrief(id, patch, { isGuest = false } = {}) {
-    if (isGuest) return null;
-    const settings = loadSettings();
-
-    // Only call remote PATCH for real backend UUIDs in Live Mode
-    if (settings.mode === 'live' && getStoredToken() && isUuid(id)) {
-      const payload = {};
-      if (patch.projectTitle !== undefined) payload.projectTitle = patch.projectTitle;
-      if (patch.clientName !== undefined) payload.clientName = patch.clientName;
-      if (patch.originalRequest !== undefined) payload.originalRequest = patch.originalRequest;
-      if (patch.analysis !== undefined) payload.analysis = patch.analysis;
-      if (patch.draftEmail !== undefined) payload.draftEmail = patch.draftEmail;
-
-      if (Object.keys(payload).length > 0) {
-        const res = await request(`/briefs/${id}`, {
+        const data = await request(`/briefs/${id}`, {
           method: 'PATCH',
-          body: JSON.stringify(payload),
+          body: JSON.stringify(patch),
         });
-        const updatedBrief = normalizeSavedBrief(res);
-        const existing = loadStoredBriefs();
-        const next = existing.some((b) => b.id === id)
-          ? existing.map((b) => (b.id === id ? updatedBrief : b))
-          : [updatedBrief, ...existing];
-        saveStoredBriefs(next);
-        return updatedBrief;
+        return data.brief || data;
+      } catch {
+        // fallback below
       }
     }
-
-    // Local / non-UUID brief update (preserves edit experience in Demo Mode or unsynced briefs)
     const existing = loadStoredBriefs();
-    const updated = existing.map((b) => {
-      if (b.id !== id) return b;
-      const merged = {
-        ...b,
-        ...(patch.title !== undefined ? { title: patch.title } : {}),
-        ...(patch.projectTitle !== undefined ? { title: patch.projectTitle } : {}),
-        ...(patch.clientName !== undefined ? { clientName: patch.clientName ?? '' } : {}),
-        ...(patch.rawText !== undefined ? { rawText: patch.rawText } : {}),
-        ...(patch.originalRequest !== undefined ? { rawText: patch.originalRequest } : {}),
-        ...(patch.draftEmail !== undefined ? { draftEmail: patch.draftEmail } : {}),
-        ...(patch.status !== undefined ? { status: patch.status } : {}),
-        ...(patch.tone !== undefined ? { tone: patch.tone } : {}),
-        ...(patch.length !== undefined ? { length: patch.length } : {}),
-        ...(patch.aiSummary !== undefined ? { aiSummary: patch.aiSummary } : {}),
-        ...(patch.items !== undefined ? { items: patch.items } : {}),
-        ...(patch.checklist !== undefined ? { checklist: patch.checklist } : {}),
-        ...(patch.questions !== undefined ? { questions: patch.questions } : {}),
-        ...(patch.structuredBrief !== undefined ? { structuredBrief: patch.structuredBrief } : {}),
-        ...(patch.statistics !== undefined ? { statistics: patch.statistics } : {}),
-        updatedAt: new Date().toISOString(),
-      };
-      if (patch.analysis) {
-        const norm = normalizeSavedBrief({
-          ...merged,
-          projectTitle: merged.title,
-          originalRequest: merged.rawText,
-          analysis: patch.analysis,
-        });
-        return norm;
-      }
-      return merged;
-    });
+    const updated = existing.map((b) =>
+      b.id === id ? { ...b, ...patch, updatedAt: new Date().toISOString() } : b
+    );
     saveStoredBriefs(updated);
-    return updated.find((b) => b.id === id) || null;
+    return updated.find((b) => b.id === id);
   },
 
-  async deleteBrief(id, { isGuest = false } = {}) {
-    if (isGuest) return [];
+  async deleteBrief(id) {
     const settings = loadSettings();
-    if (settings.mode === 'live' && getStoredToken() && isUuid(id)) {
+    if (settings.mode === 'live') {
       try {
         await request(`/briefs/${id}`, { method: 'DELETE' });
       } catch {
@@ -725,6 +532,17 @@ export const api = {
   },
 
   async generateDraft(brief, options) {
+    const settings = loadSettings();
+    if (settings.mode === 'live') {
+      try {
+        return await request(`/briefs/${brief.id}/email-draft`, {
+          method: 'POST',
+          body: JSON.stringify(options),
+        });
+      } catch {
+        return generateEmailDraft(brief, options);
+      }
+    }
     return generateEmailDraft(brief, options);
   },
 };
