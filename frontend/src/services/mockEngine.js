@@ -252,6 +252,48 @@ export function countPillars(items = []) {
   );
 }
 
+const GENERIC_CATEGORY_NAMES = new Set([
+  'missing decision',
+  'missing detail',
+  'ambiguity',
+  'requirement',
+  'clarification',
+  'unclear',
+  'missing',
+  'confirmed',
+  'other',
+  'general',
+]);
+
+export function getSpecificItemLabel(item) {
+  const rawCat = String(item?.category || '').trim();
+  if (rawCat && !GENERIC_CATEGORY_NAMES.has(rawCat.toLowerCase())) {
+    return rawCat;
+  }
+  const source = `${item?.title || ''} ${item?.detail || ''} ${item?.question || ''}`;
+  if (/\b(deadline|timeline|launch date|delivery|schedule|milestone|days|weeks|months|duration|time\s?frame)\b/i.test(source)) return 'Deadline & Timeline';
+  if (/\b(budget|cost|price|pricing|fee|lump\s?sum|quote|spend|invest)\b/i.test(source)) return 'Budget';
+  if (/\b(stripe|razorpay|upi|paypal|gateway|checkout|refund|billing|subscription|invoice|tax|gst)\b/i.test(source)) return 'Payments & Tax';
+  if (/\b(login|sign\s?up|auth|oauth|sso|otp|2fa|password|verification)\b/i.test(source)) return 'Authentication';
+  if (/\b(role|roles|permission|rbac|admin|access control|volunteer|staff|tenant)\b/i.test(source)) return 'User Roles & Permissions';
+  if (/\b(figma|design|wireframe|brand|logo|ui\/ux|theme|color|aesthetic|mockup|copywriting|asset)\b/i.test(source)) return 'Design Assets';
+  if (/\b(host|hosting|domain|deploy|deployment|aws|vercel|server|cloud|database|postgres|storage|maintenance|support|sla)\b/i.test(source)) return 'Hosting & Deployment';
+  if (/\b(security|encrypt|compliance|gdpr|soc\s?2|privacy|audit)\b/i.test(source)) return 'Security';
+  if (/\b(slack|notion|whatsapp|api|webhook|integrat|sync|third[- ]party|analytics|crm)\b/i.test(source)) return 'Integrations';
+  if (/\b(speed|fast|performance|lighthouse|latency|load|traffic|concurrent|scale|users|sku|volume)\b/i.test(source)) return 'Scale & Performance';
+  if (/\b(shipping|delivery zone|carrier|warehouse|inventory|variant)\b/i.test(source)) return 'Shipping & Catalog';
+  if (/\b(mobile|ios|android|responsive|browser|offline|platform|device|web app)\b/i.test(source)) return 'Platform & Devices';
+  if (/\b(notification|push|email|sms|alert|reminder)\b/i.test(source)) return 'Notifications';
+  if (/\b(content|cms|upload|file type|size limit|version|video|media)\b/i.test(source)) return 'Content & Files';
+  if (/\b(scope|mvp|phase|priority|optional|nice to have)\b/i.test(source)) return 'MVP Scope';
+
+  const cleanTitle = String(item?.title || '').trim();
+  if (cleanTitle) {
+    return cleanTitle.length > 32 ? `${cleanTitle.slice(0, 32).replace(/\s+\S*$/, '')}…` : cleanTitle;
+  }
+  return item?.pillar === 'missing' ? 'Open Requirement' : 'Clarification';
+}
+
 export function generateEmailDraft(brief, { tone = 'professional', length = 'standard', includedIds } = {}) {
   if (!brief) return { subject: '', body: '' };
   const confirmed = brief.items.filter((i) => i.pillar === 'confirmed');
@@ -282,16 +324,34 @@ export function generateEmailDraft(brief, { tone = 'professional', length = 'sta
   const questionLines =
     openItems.length > 0
       ? openItems.map((item, idx) => {
-          const baseQ = item.question || `Could you clarify details around "${item.title}"?`;
+          const label = getSpecificItemLabel(item);
+          const cleanTitle = String(item.title || '').trim();
+          const cleanedTopic = cleanTitle
+            .replace(/\s+(?:not specified|not stated|not defined|not mentioned|missing|unknown|undefined|unclear)\.?$/i, '')
+            .replace(/^(?:missing|no|undefined|unfixed|unspecified|explicit)\s+/i, '')
+            .trim();
+          const topicPhrase = cleanedTopic
+            ? `${cleanedTopic.charAt(0).toLowerCase()}${cleanedTopic.slice(1)}`
+            : label.toLowerCase();
+          const hasUsefulQuestion =
+            item.question &&
+            !/^Could you clarify details around /i.test(item.question.trim());
+          const baseQ = hasUsefulQuestion
+            ? item.question.trim()
+            : item.pillar === 'missing'
+            ? `Could you confirm the ${topicPhrase}?`
+            : `Could you clarify what you have in mind for ${topicPhrase}?`;
+
           if (length === 'short') {
-            return `${idx + 1}. ${item.category}: ${baseQ}`;
+            return `${idx + 1}. ${label}: ${baseQ}`;
           }
           if (length === 'long') {
             const refNote = item.citation ? ` (you mentioned "${item.citation}")` : '';
-            return `${idx + 1}. ${item.title}${refNote}\n   ${baseQ}\n   Why this helps: ${item.detail}`;
+            const statusHint = item.pillar === 'missing' ? ' (not yet specified)' : '';
+            return `${idx + 1}. ${cleanTitle || label}${statusHint}${refNote}\n   ${baseQ}\n   Why this helps: ${item.detail}`;
           }
           const refTag = item.citation ? ` (re: "${item.citation}")` : '';
-          return `${idx + 1}. [${item.category}] ${baseQ}${refTag}`;
+          return `${idx + 1}. ${label}: ${baseQ}${refTag}`;
         })
       : Array.isArray(brief.questions) && brief.questions.length > 0
       ? brief.questions.map((q, idx) => {

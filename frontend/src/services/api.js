@@ -195,10 +195,49 @@ function normalizePillarEntry(entry, pillar, index, defaultCategory) {
     obj.suggestedQuestion ||
     (pillar === 'confirmed' ? undefined : `Could you clarify "${title}"?`);
 
+  const GENERIC_LABELS = new Set([
+    'missing decision',
+    'missing detail',
+    'ambiguity',
+    'requirement',
+    'clarification',
+    'unclear',
+    'missing',
+    'confirmed',
+    'other',
+    'general',
+  ]);
+
+  function inferTopic(text, fallback) {
+    const s = String(text || '');
+    if (/\b(deadline|timeline|launch date|delivery|schedule|milestone|days|weeks|months|duration|time\s?frame|when)\b/i.test(s)) return 'Timeline & Deadline';
+    if (/\b(budget|cost|price|pricing|fee|lump\s?sum|payment terms|currency|quote|spend|invest)\b/i.test(s)) return 'Budget';
+    if (/\b(stripe|razorpay|upi|paypal|gateway|checkout|refund|billing|subscription|invoice|tax|gst)\b/i.test(s)) return 'Payments & Tax';
+    if (/\b(login|sign\s?up|auth|oauth|sso|otp|2fa|password|verification)\b/i.test(s)) return 'Authentication';
+    if (/\b(role|roles|permission|rbac|admin|access control|volunteer|staff|tenant)\b/i.test(s)) return 'User Roles & Permissions';
+    if (/\b(figma|design|wireframe|brand|logo|ui\/ux|theme|color|aesthetic|mockup|copywriting|asset)\b/i.test(s)) return 'Design & Brand Assets';
+    if (/\b(host|hosting|domain|deploy|deployment|aws|vercel|server|cloud|database|postgres|storage|maintenance|support|sla)\b/i.test(s)) return 'Hosting & Deployment';
+    if (/\b(security|encrypt|compliance|gdpr|soc\s?2|privacy|audit)\b/i.test(s)) return 'Security & Compliance';
+    if (/\b(slack|notion|whatsapp|api|webhook|integrat|sync|third[- ]party|analytics|crm)\b/i.test(s)) return 'Integrations';
+    if (/\b(speed|fast|performance|lighthouse|latency|load|traffic|concurrent|scale|users|sku|volume)\b/i.test(s)) return 'Scale & Performance';
+    if (/\b(shipping|delivery zone|carrier|warehouse|inventory|variant)\b/i.test(s)) return 'Shipping & Catalog';
+    if (/\b(mobile|ios|android|responsive|browser|offline|platform|device|web app)\b/i.test(s)) return 'Platform & Devices';
+    if (/\b(notification|push|email|sms|alert|reminder)\b/i.test(s)) return 'Notifications';
+    if (/\b(content|cms|upload|file type|size limit|version|video|media)\b/i.test(s)) return 'Content & File Specs';
+    if (/\b(scope|mvp|phase|priority|optional|nice to have)\b/i.test(s)) return 'MVP Scope';
+    return fallback;
+  }
+
+  const rawCategory = obj.category || obj.type || obj.area || '';
+  const isGenericCat = !rawCategory || GENERIC_LABELS.has(String(rawCategory).trim().toLowerCase());
+  const specificCategory = isGenericCat
+    ? inferTopic(`${title} ${detail} ${question || ''}`, defaultCategory)
+    : String(rawCategory);
+
   return {
     id: obj.id || `${pillar[0]}-${index + 1}`,
     pillar,
-    category: obj.category || obj.type || obj.area || defaultCategory,
+    category: specificCategory,
     title: String(title),
     citation: typeof citation === 'string' && citation.trim() ? citation.trim() : null,
     detail: String(detail),
@@ -458,6 +497,8 @@ export const api = {
 
   async listBriefs() {
     const settings = loadSettings();
+    const localBriefs = loadStoredBriefs();
+
     if (settings.mode === 'live' && getStoredToken()) {
       try {
         const res = await request('/briefs');
@@ -465,17 +506,27 @@ export const api = {
           ? res
           : Array.isArray(res.data)
           ? res.data
+          : Array.isArray(res.data?.briefs)
+          ? res.data.briefs
           : Array.isArray(res.briefs)
           ? res.briefs
           : null;
         if (list) {
-          return list.map(normalizeSavedBrief);
+          const serverBriefs = list.map(normalizeSavedBrief);
+          const serverIds = new Set(serverBriefs.map((b) => b.id));
+          // Merge locally-saved briefs not yet returned by backend so Save -> History never disappears
+          const merged = [
+            ...serverBriefs,
+            ...localBriefs.filter((b) => b && !serverIds.has(b.id) && b.isSaved !== false),
+          ].sort((a, b) => new Date(b.updatedAt || 0) - new Date(a.updatedAt || 0));
+          saveStoredBriefs(merged);
+          return merged;
         }
       } catch {
-        // Gracefully keep local history if GET /api/briefs isn't available yet
+        // Keep local history if GET /api/briefs fails or returns 401/404
       }
     }
-    return loadStoredBriefs();
+    return localBriefs;
   },
 
   /**

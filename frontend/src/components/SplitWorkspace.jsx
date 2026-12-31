@@ -6,7 +6,6 @@ import {
   Check,
   CheckCircle2,
   Copy,
-  ExternalLink,
   Eye,
   EyeOff,
   HelpCircle,
@@ -26,7 +25,7 @@ import {
 } from 'lucide-react';
 import { LENGTH_OPTIONS, TONE_MODES } from '../data/seedData';
 import { buildAnalysisPayload } from '../services/api';
-import { countPillars, generateEmailDraft } from '../services/mockEngine';
+import { countPillars, generateEmailDraft, getSpecificItemLabel } from '../services/mockEngine';
 
 const PILLAR_META = {
   confirmed: {
@@ -449,12 +448,6 @@ export function SplitWorkspace({
     } catch {
       onToast?.('Clipboard permission denied — copy manually.', 'error');
     }
-  };
-
-  const openInMailClient = () => {
-    const body = isEditing ? editDraftEmail : draftBody;
-    const mailto = `mailto:?subject=${encodeURIComponent(draftSubject)}&body=${encodeURIComponent(body)}`;
-    window.open(mailto, '_blank');
   };
 
   return (
@@ -1117,7 +1110,7 @@ export function SplitWorkspace({
                           }
                         >
                           <Check className={`w-3 h-3 ${active ? 'opacity-100' : 'opacity-0'}`} />
-                          {item.category}
+                          {getSpecificItemLabel(item)}
                         </button>
                       );
                     })}
@@ -1173,13 +1166,6 @@ export function SplitWorkspace({
                 </button>
 
                 <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={openInMailClient}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-semibold br-btn-secondary cursor-pointer"
-                  >
-                    <ExternalLink className="w-3.5 h-3.5" /> Open in Mail
-                  </button>
                   <button
                     type="button"
                     onClick={() =>
